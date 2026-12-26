@@ -26,8 +26,6 @@ export interface CompanyValues {
   iban: string;
   email: string;
   phone: string;
-  defaultPaymentTermDays: string;
-  invoiceFooter: string;
   bookkeepingStartDate: string;
   /** Only sent when the user changed it. */
   vatPeriod?: VatPeriod;
@@ -38,8 +36,6 @@ export async function saveCompany(values: CompanyValues): Promise<ActionResult> 
   const result = await runAction(async () => {
     const parsed = parseCompanyIdentifiers(values);
     if (!parsed.ok) throw new ServiceError('validation', parsed.error);
-    const term = Number(values.defaultPaymentTermDays);
-    if (!Number.isInteger(term) || term < 0 || term > 365) throw new ServiceError('validation', 'De betaaltermijn is een aantal dagen tussen 0 en 365.');
     const country = values.countryCode.trim().toUpperCase();
     if (!/^[A-Z]{2}$/.test(country)) throw new ServiceError('validation', 'Het land is een code van 2 letters, bijvoorbeeld NL.');
     await updateAdministration(ctx, {
@@ -52,11 +48,21 @@ export async function saveCompany(values: CompanyValues): Promise<ActionResult> 
       countryCode: country,
       ...parsed.data,
       phone: blank(values.phone),
-      defaultPaymentTermDays: term,
-      invoiceFooter: blank(values.invoiceFooter),
       bookkeepingStartDate: blank(values.bookkeepingStartDate),
       ...(values.vatPeriod ? { vatPeriod: values.vatPeriod } : {}),
     });
+    return undefined;
+  });
+  if (result.ok) revalidatePath('/', 'layout');
+  return result;
+}
+
+export async function saveInvoiceDefaults(values: { defaultPaymentTermDays: string; invoiceFooter: string }): Promise<ActionResult> {
+  const ctx = await requireActionCtx();
+  const result = await runAction(async () => {
+    const term = Number(values.defaultPaymentTermDays);
+    if (!Number.isInteger(term) || term < 0 || term > 365) throw new ServiceError('validation', 'De betaaltermijn is een aantal dagen tussen 0 en 365.');
+    await updateAdministration(ctx, { defaultPaymentTermDays: term, invoiceFooter: blank(values.invoiceFooter) });
     return undefined;
   });
   if (result.ok) revalidatePath('/', 'layout');
@@ -75,7 +81,7 @@ export async function saveNumbering(values: { format: string; nextValue: string;
     const r = await setInvoiceNumbering(ctx, input);
     return { nextNumber: r.nextNumber };
   });
-  if (result.ok) revalidatePath('/instellingen');
+  if (result.ok) revalidatePath('/instellingen/facturen');
   return result;
 }
 
@@ -87,7 +93,7 @@ export async function uploadLogoAction(formData: FormData): Promise<ActionResult
     await uploadLogo(ctx, { filename: file.name, mimeType: file.type, bytes: new Uint8Array(await file.arrayBuffer()) });
     return undefined;
   });
-  if (result.ok) revalidatePath('/instellingen');
+  if (result.ok) revalidatePath('/instellingen/facturen');
   return result;
 }
 
@@ -97,7 +103,7 @@ export async function removeLogoAction(): Promise<ActionResult> {
     await removeLogo(ctx);
     return undefined;
   });
-  if (result.ok) revalidatePath('/instellingen');
+  if (result.ok) revalidatePath('/instellingen/facturen');
   return result;
 }
 

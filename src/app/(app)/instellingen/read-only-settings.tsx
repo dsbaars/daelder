@@ -2,9 +2,24 @@ import type { Administration } from '@/services/administration';
 import type { Partner } from '@/services/partners';
 import { SettingsSection } from './section';
 
+type Fact = [string, string | null];
+
+function Facts({ facts, testId }: { facts: Fact[]; testId: string }) {
+  return (
+    <dl className="border-t border-rule" data-testid={testId}>
+      {facts.map(([label, value]) => (
+        <div key={label} className="grid gap-x-4 border-b py-2 @lg:grid-cols-[12rem_1fr]">
+          <dt className="text-sm text-muted-foreground">{label}</dt>
+          <dd className="min-w-0 whitespace-pre-line wrap-anywhere">{value || '-'}</dd>
+        </div>
+      ))}
+    </dl>
+  );
+}
+
 /** The settings only an owner changes, for everybody else to read. */
-export function ReadOnlySettings({ administration: a, hasLogo, nextNumber }: { administration: Administration; hasLogo: boolean; nextNumber: string }) {
-  const facts: [string, string | null][] = [
+export function ReadOnlySettings({ administration: a }: { administration: Administration }) {
+  const facts: Fact[] = [
     ['Naam', a.name],
     ['Juridische naam', a.legalName],
     ['Adres', [a.addressLine1, a.addressLine2, [a.postalCode, a.city].filter(Boolean).join(' ')].filter(Boolean).join(', ')],
@@ -14,22 +29,25 @@ export function ReadOnlySettings({ administration: a, hasLogo, nextNumber }: { a
     ['IBAN', a.iban],
     ['E-mailadres', a.email],
     ['Telefoon', a.phone],
-    ['Betaaltermijn', `${a.defaultPaymentTermDays} dagen`],
     ['Btw-aangifte', a.vatPeriod === 'quarter' ? 'Per kwartaal' : 'Geen btw-aangifte'],
-    ['Factuurvoettekst', a.invoiceFooter],
-    ['Volgend factuurnummer', nextNumber],
-    ['Logo', hasLogo ? 'Ingesteld' : 'Niet ingesteld'],
   ];
   return (
-    <SettingsSection title="Bedrijfsgegevens" description="Alleen een eigenaar kan deze gegevens, het logo en de factuurnummering wijzigen.">
-      <dl className="border-t border-rule" data-testid="company-facts">
-        {facts.map(([label, value]) => (
-          <div key={label} className="grid gap-x-4 border-b py-2 @lg:grid-cols-[12rem_1fr]">
-            <dt className="text-sm text-muted-foreground">{label}</dt>
-            <dd className="min-w-0 whitespace-pre-line wrap-anywhere">{value || '-'}</dd>
-          </div>
-        ))}
-      </dl>
+    <SettingsSection title="Bedrijfsgegevens" description="Alleen een eigenaar kan deze gegevens wijzigen.">
+      <Facts facts={facts} testId="company-facts" />
+    </SettingsSection>
+  );
+}
+
+export function ReadOnlyInvoiceSettings({ administration: a, hasLogo, nextNumber }: { administration: Administration; hasLogo: boolean; nextNumber: string }) {
+  const facts: Fact[] = [
+    ['Logo', hasLogo ? 'Ingesteld' : 'Niet ingesteld'],
+    ['Volgend factuurnummer', nextNumber],
+    ['Betaaltermijn', `${a.defaultPaymentTermDays} dagen`],
+    ['Factuurvoettekst', a.invoiceFooter],
+  ];
+  return (
+    <SettingsSection title="Op je facturen" description="Alleen een eigenaar kan het logo, de factuurnummering, de betaaltermijn en de voettekst wijzigen.">
+      <Facts facts={facts} testId="invoice-facts" />
     </SettingsSection>
   );
 }

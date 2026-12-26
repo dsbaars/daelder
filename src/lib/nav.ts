@@ -31,6 +31,21 @@ export const NAV_GROUPS: NavItem[][] = [
 
 export const SETTINGS_ITEM: NavItem = { href: '/instellingen', title: 'Instellingen', icon: SettingsIcon };
 
+/** The sections of the settings, shown above every settings page. `pages` are the older addresses that belong to a section. */
+export const SETTINGS_SECTIONS: readonly { href: string; title: string; pages?: readonly string[] }[] = [
+  { href: '/instellingen', title: 'Bedrijf' },
+  { href: '/instellingen/facturen', title: 'Facturen' },
+  { href: '/instellingen/boekhouding', title: 'Boekhouding', pages: ['/instellingen/grootboekschema', '/instellingen/import'] },
+  { href: '/instellingen/toegang', title: 'Toegang', pages: ['/instellingen/personen', '/instellingen/activiteit'] },
+  { href: '/instellingen/backups', title: 'Backups' },
+];
+
+/** The section a settings page belongs to. */
+export function settingsSection(pathname: string): string {
+  const inside = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  return SETTINGS_SECTIONS.slice(1).find((s) => [s.href, ...(s.pages ?? [])].some(inside))?.href ?? '/instellingen';
+}
+
 /** The reports, shown in the menu below Rapporten and as the list on the overview page. */
 export const REPORT_LINKS = [
   { href: '/rapporten/btw', title: 'Btw-overzicht', text: 'Per kwartaal of jaar, per rubriek van de aangifte, met drill-down naar de boekingsregels en de ICP-lijst.' },

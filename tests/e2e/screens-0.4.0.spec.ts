@@ -112,6 +112,7 @@ test('Instellingen tells when the last backup was made', async ({ page }) => {
   await rm(E2E_BACKUP_DIR, { recursive: true, force: true });
   await signUp(page);
   await page.goto('/instellingen');
+  await page.getByRole('link', { name: 'Backups' }).click();
   const line = page.getByTestId('last-backup');
   await expect(line).toHaveText('Laatste backup: er staat nog geen backup in de backupmap.');
 

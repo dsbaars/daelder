@@ -127,7 +127,7 @@ test('settings, ledger schema, products and the refusal of a draft without lines
   await registerAndSignIn(page, registrationPath, administration);
 
   // Numbering: the example follows the format and the next number is editable before the first invoice
-  await page.goto('/instellingen');
+  await page.goto('/instellingen/facturen');
   await expect(page.getByLabel('Eerstvolgend nummer')).toBeEnabled();
   await page.getByLabel('Nummerformaat').fill('F{jjjj}-{nnnn}');
   await page.getByLabel('Eerstvolgend nummer').fill('7');

@@ -167,7 +167,7 @@ hetzelfde e-mailadres en zonder `--administration`; je krijgt een nieuwe registr
 
 De app moet voor die persoon bereikbaar zijn: zie [hierboven](#wat-de-app-doet) voor een openbaar adres, of gebruik een VPN.
 
-1. Ga als eigenaar naar **Instellingen**, **Mensen met toegang** en vul naam, e-mailadres en rol in.
+1. Ga als eigenaar naar **Instellingen**, **Toegang**, **Mensen met toegang** en vul naam, e-mailadres en rol in.
 2. Stuur de link zelf door, liefst via een kanaal waarvan je weet dat het bij deze persoon hoort. De app verstuurt geen e-mail en
    toont de link maar een keer. Hij werkt een keer en zeven dagen. Wie hem in handen krijgt kan hem gebruiken, dus is hij bij de
    verkeerde beland, trek hem dan meteen in.
@@ -181,7 +181,7 @@ De app moet voor die persoon bereikbaar zijn: zie [hierboven](#wat-de-app-doet) 
 
 Een rol wijzigen of toegang intrekken doe je op dezelfde plek. Dat werkt direct, ook in een open scherm en voor apps die deze persoon
 via MCP koppelde. Een tweede eigenaar maak je door iemand uit te nodigen en daarna de rol te wijzigen. De laatste eigenaar kan niet
-weg. Onder **Instellingen**, **Wie deed wat** staat elke wijziging met naam en tijd. Wie alles mag bekijken kan het ook exporteren: wat
+weg. Onder **Instellingen**, **Toegang**, **Wie deed wat** staat elke wijziging met naam en tijd. Wie alles mag bekijken kan het ook exporteren: wat
 iemand al heeft gedownload, haal je met intrekken niet terug.
 
 Is iemand een apparaat kwijt, trek dan de toegang in en laat die persoon onder **Mijn toegang** de passkey van dat apparaat
@@ -372,7 +372,7 @@ rollen komen uit de dump), controleert elk bestand op sha256 en zet de documente
 gaan eerst en de database als laatste. Stopt het halverwege, los dan de oorzaak op en voer `restore` opnieuw uit.
 
 Ook wie toegang had komt terug zoals het was op het moment van de backup, met sessies, gekoppelde apps en open uitnodigingen. Heb je
-daarna iemand de toegang ontnomen, doe dat dan meteen opnieuw onder **Instellingen**, **Mensen met toegang**.
+daarna iemand de toegang ontnomen, doe dat dan meteen opnieuw onder **Instellingen**, **Toegang**, **Mensen met toegang**.
 
 ## Een afgesloten periode heropenen
 

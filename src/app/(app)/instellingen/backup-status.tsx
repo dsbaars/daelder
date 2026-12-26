@@ -7,7 +7,7 @@ export async function BackupStatus({ backupDir = process.env.BACKUP_DIR }: { bac
   if (!backupDir) return null;
   const last = await lastBackup(backupDir);
   return (
-    <p className="mt-8 border-t border-rule pt-4 text-sm text-muted-foreground" data-testid="last-backup">
+    <p className="border-t border-rule pt-4 text-sm text-muted-foreground" data-testid="last-backup">
       Laatste backup: {last ? MOMENT.format(last.at) : 'er staat nog geen backup in de backupmap.'}
     </p>
   );

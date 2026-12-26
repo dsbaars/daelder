@@ -12,7 +12,8 @@ test('an owner invites a bookkeeper, who closes a VAT quarter, and sees that the
   await expect(page.getByTestId('my-role')).toHaveText('Eigenaar');
 
   await page.goto('/instellingen');
-  await page.getByRole('button', { name: 'Mensen met toegang' }).click();
+  await page.getByRole('link', { name: 'Toegang', exact: true }).click();
+  await page.getByRole('link', { name: 'Mensen met toegang' }).click();
   await expect(page.getByTestId('member-row')).toHaveCount(1, { timeout: 20_000 });
   await expect(page.getByTestId('member-row')).toContainText('jij');
   // The only owner cannot take their own role or access away.
@@ -44,9 +45,15 @@ test('an owner invites a bookkeeper, who closes a VAT quarter, and sees that the
   await bookkeeper.goto('/instellingen');
   await expect(bookkeeper.getByTestId('company-facts')).toContainText(administration);
   await expect(bookkeeper.getByRole('button', { name: /opslaan|uploaden/i })).toHaveCount(0);
-  await expect(bookkeeper.getByRole('button', { name: 'Mensen met toegang' })).toHaveCount(0);
-  await expect(bookkeeper.getByRole('button', { name: 'Grootboekschema' })).toBeVisible();
-  await expect(bookkeeper.getByRole('button', { name: 'Boekhouding importeren' })).toBeVisible();
+  await bookkeeper.getByRole('link', { name: 'Facturen', exact: true }).click();
+  await expect(bookkeeper.getByTestId('invoice-facts')).toContainText('Betaaltermijn');
+  await expect(bookkeeper.getByRole('button', { name: /opslaan|uploaden/i })).toHaveCount(0);
+  await bookkeeper.getByRole('link', { name: 'Boekhouding', exact: true }).click();
+  await expect(bookkeeper.getByRole('link', { name: 'Grootboekschema' })).toBeVisible();
+  await expect(bookkeeper.getByRole('link', { name: 'Boekhouding importeren' })).toBeVisible();
+  await bookkeeper.getByRole('link', { name: 'Toegang', exact: true }).click();
+  await expect(bookkeeper.getByRole('link', { name: 'Wie deed wat' })).toBeVisible();
+  await expect(bookkeeper.getByRole('link', { name: 'Mensen met toegang' })).toHaveCount(0);
   await bookkeeper.goto('/instellingen/personen');
   await expect(bookkeeper.getByTestId('role-notice')).toBeVisible();
   await expect(bookkeeper.getByTestId('member-row')).toHaveCount(0);
@@ -56,8 +63,8 @@ test('an owner invites a bookkeeper, who closes a VAT quarter, and sees that the
   await bookkeeper.getByRole('button', { name: 'Ja, kwartaal afsluiten' }).click();
   await expect(bookkeeper.getByTestId('quarter-status-1')).toHaveText('Btw afgesloten', { timeout: 20_000 });
 
-  await page.goto('/instellingen');
-  await page.getByRole('button', { name: 'Wie deed wat' }).click();
+  await page.goto('/instellingen/toegang');
+  await page.getByRole('link', { name: 'Wie deed wat' }).click();
   const closed = page.getByTestId('activity-item').filter({ hasText: 'Btw-kwartaal afgesloten' });
   await expect(closed).toContainText(person.name, { timeout: 20_000 });
   await expect(closed).toContainText('in de app');

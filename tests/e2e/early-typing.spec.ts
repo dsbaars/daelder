@@ -29,7 +29,7 @@ test('what is filled in at Instellingen before the page is active is saved', asy
   await registerAndSignIn(page, registrationPath, administration);
 
   const activate = await openWithoutScripts(page, '/instellingen');
-  const early = { Plaats: 'Zwolle', 'Start van de boekhouding': '2025-04-01', Factuurvoettekst: 'Tot ziens' };
+  const early = { Plaats: 'Zwolle', 'Start van de boekhouding': '2025-04-01' };
   for (const [label, value] of Object.entries(early)) await page.getByLabel(label, { exact: true }).fill(value);
   await page.getByLabel('Btw-aangifte').selectOption('none');
   await activate();
@@ -42,6 +42,16 @@ test('what is filled in at Instellingen before the page is active is saved', asy
   for (const [label, value] of Object.entries(early)) await expect(page.getByLabel(label, { exact: true })).toHaveValue(value);
   await expect(page.getByLabel('Telefoon')).toHaveValue('0101234567');
   await expect(page.getByLabel('Btw-aangifte')).toHaveValue('none');
+
+  // The same for a text of more lines.
+  const activateInvoices = await openWithoutScripts(page, '/instellingen/facturen');
+  await page.getByLabel('Factuurvoettekst').fill('Tot ziens');
+  await activateInvoices();
+  await page.getByLabel('Betaaltermijn (dagen)').fill('21');
+  await page.getByRole('button', { name: 'Betaaltermijn en voettekst opslaan' }).click();
+  await expect(page.getByTestId('form-success')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Factuurvoettekst')).toHaveValue('Tot ziens');
 });
 
 test('the legal form and the VAT choice made before the first setup is active are the ones that are saved', async ({ page }) => {

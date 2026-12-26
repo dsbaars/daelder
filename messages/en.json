@@ -1,0 +1,66 @@
+{
+  "invoice": {
+    "title": {
+      "invoice": "Invoice",
+      "creditNote": "Credit note"
+    },
+    "number": {
+      "invoice": "Invoice number",
+      "creditNote": "Credit note number"
+    },
+    "draft": {
+      "title": "draft",
+      "number": "Draft",
+      "mark": "DRAFT"
+    },
+    "filename": {
+      "invoice": "invoice",
+      "creditNote": "credit-note"
+    },
+    "attention": "Attn. {name}",
+    "kvkNumber": "KVK number: {number}",
+    "vatId": "VAT ID: {id}",
+    "iban": "IBAN: {iban}",
+    "date": {
+      "invoice": "Invoice date",
+      "creditNote": "Credit note date"
+    },
+    "deliveryDate": "Delivery date",
+    "dueDate": "Due date",
+    "reference": "Reference",
+    "credits": "Credit for invoice {number} dated {date}.",
+    "columns": {
+      "description": "Description",
+      "quantity": "Quantity",
+      "unitPrice": "Unit price",
+      "vat": "VAT",
+      "amount": "Amount",
+      "amountExclVat": "Amount excl. VAT"
+    },
+    "rateReverseCharged": "{rate} reverse charge",
+    "subtotal": "Total excl. VAT",
+    "vatCharged": "VAT {rate} on {amount}",
+    "vatNotCharged": "{reason}: {amount} excl. VAT",
+    "total": {
+      "invoice": "Total",
+      "creditNote": "Total credit"
+    },
+    "reverseCharge": "Reverse charge (btw verlegd)",
+    "customerVatId": "Customer VAT ID: {id}",
+    "supplierVatId": "Supplier VAT ID: {id}",
+    "payment": {
+      "transfer": "Please pay {amount} by {date} to {iban} in the name of {name}, quoting {number}.",
+      "noIban": "Please pay {amount} by {date}, quoting {number}.",
+      "unknownNumber": "the invoice number"
+    },
+    "vatCodes": {
+      "V21": "Sale, 21% VAT",
+      "V9": "Sale, 9% VAT",
+      "V0": "Domestic sale, 0% VAT",
+      "VVERL": "Domestic sale, reverse charge (btw verlegd)",
+      "VEUD": "Services to the EU, reverse charge (btw verlegd)",
+      "VVRIJ": "Sale exempt from VAT",
+      "VGEEN": "Sale without VAT"
+    }
+  }
+}

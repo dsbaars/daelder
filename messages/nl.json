@@ -1,0 +1,66 @@
+{
+  "invoice": {
+    "title": {
+      "invoice": "Factuur",
+      "creditNote": "Creditfactuur"
+    },
+    "number": {
+      "invoice": "Factuurnummer",
+      "creditNote": "Creditfactuurnummer"
+    },
+    "draft": {
+      "title": "concept",
+      "number": "Concept",
+      "mark": "CONCEPT"
+    },
+    "filename": {
+      "invoice": "factuur",
+      "creditNote": "creditfactuur"
+    },
+    "attention": "t.a.v. {name}",
+    "kvkNumber": "KVK: {number}",
+    "vatId": "Btw-id: {id}",
+    "iban": "IBAN: {iban}",
+    "date": {
+      "invoice": "Factuurdatum",
+      "creditNote": "Factuurdatum"
+    },
+    "deliveryDate": "Leverdatum",
+    "dueDate": "Vervaldatum",
+    "reference": "Referentie",
+    "credits": "Creditering van factuur {number} van {date}.",
+    "columns": {
+      "description": "Omschrijving",
+      "quantity": "Aantal",
+      "unitPrice": "Prijs per eenheid",
+      "vat": "Btw",
+      "amount": "Bedrag",
+      "amountExclVat": "Bedrag excl. btw"
+    },
+    "rateReverseCharged": "{rate} verlegd",
+    "subtotal": "Totaal excl. btw",
+    "vatCharged": "Btw {rate} over {amount}",
+    "vatNotCharged": "{reason}: {amount} excl. btw",
+    "total": {
+      "invoice": "Totaal",
+      "creditNote": "Totaal te crediteren"
+    },
+    "reverseCharge": "Btw verlegd",
+    "customerVatId": "Btw-id afnemer: {id}",
+    "supplierVatId": "Btw-id leverancier: {id}",
+    "payment": {
+      "transfer": "Graag betaling van {amount} voor {date} op {iban} t.n.v. {name}, onder vermelding van {number}.",
+      "noIban": "Graag betaling van {amount} voor {date}, onder vermelding van {number}.",
+      "unknownNumber": "het factuurnummer"
+    },
+    "vatCodes": {
+      "V21": "Verkoop 21%",
+      "V9": "Verkoop 9%",
+      "V0": "Verkoop 0% binnenland",
+      "VVERL": "Verkoop, btw verlegd (binnenland)",
+      "VEUD": "Verkoop diensten EU, btw verlegd",
+      "VVRIJ": "Verkoop vrijgesteld",
+      "VGEEN": "Verkoop zonder btw"
+    }
+  }
+}

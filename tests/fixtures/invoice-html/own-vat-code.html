@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="nl"><head><meta charset="utf-8"><title>Factuur 2026-0007</title>
+<style>
+  @page { size: A4; margin: 18mm 16mm 20mm; }
+  * { box-sizing: border-box; }
+  body { font-family: Helvetica, Arial, sans-serif; font-size: 10pt; color: #1a1a1a; margin: 0; }
+  header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 14mm; }
+  header img { max-height: 22mm; max-width: 60mm; }
+  .seller { text-align: right; line-height: 1.45; }
+  h1 { font-size: 20pt; font-weight: 600; margin: 0 0 6mm; }
+  .parties { display: flex; justify-content: space-between; margin-bottom: 10mm; }
+  .buyer { line-height: 1.45; }
+  dl { display: grid; grid-template-columns: auto auto; gap: 1mm 6mm; margin: 0; }
+  dt { color: #666; } dd { margin: 0; }
+  table { width: 100%; border-collapse: collapse; }
+  th { text-align: left; font-weight: 600; border-bottom: 1px solid #999; padding: 2mm 1mm; }
+  td { padding: 2mm 1mm; border-bottom: 1px solid #e5e5e5; vertical-align: top; }
+  .num { text-align: right; white-space: nowrap; }
+  .totals { width: 55%; margin-left: auto; margin-top: 6mm; }
+  .totals td { border: none; padding: 1mm; }
+  .totals tr.total td { font-weight: 700; border-top: 1px solid #999; padding-top: 2mm; }
+  .note { margin-top: 8mm; padding: 3mm; border: 1px solid #ccc; }
+  .draft { position: fixed; top: 40%; left: 10%; font-size: 72pt; color: rgba(200,0,0,.12); transform: rotate(-25deg); }
+  footer { margin-top: 12mm; color: #555; font-size: 9pt; line-height: 1.5; }
+</style></head>
+<body>
+
+<header>
+  <div></div>
+  <div class="seller"><strong>Fietsenmaker &amp; Zoon &quot;De Ketting&quot;</strong><br>Kanaalweg 1<br>Unit 3<br>3526 KL  Utrecht<br>factuur@example.test<br>030 123 45 67<br>
+    KVK: 12345678<br>Btw-id: NL123456789B01<br>IBAN: NL91ABNA0417164300</div>
+</header>
+<h1>Factuur</h1>
+<div class="parties">
+  <div class="buyer"><strong>Example Ltd</strong><br>Main Street 5<br>10115  Example<br>GB</div>
+  <dl>
+    <dt>Factuurnummer</dt><dd>2026-0007</dd>
+    <dt>Factuurdatum</dt><dd>03-04-2026</dd>
+    <dt>Leverdatum</dt><dd>03-04-2026</dd>
+    <dt>Vervaldatum</dt><dd>17-04-2026</dd>
+    
+  </dl>
+</div>
+
+<table>
+  <thead><tr><th>Omschrijving</th><th class="num">Aantal</th><th class="num">Prijs per eenheid</th><th class="num">Btw</th><th class="num">Bedrag excl. btw</th></tr></thead>
+  <tbody><tr>
+        <td>Advieswerk</td>
+        <td class="num">1</td>
+        <td class="num">EUR 2.500,00</td>
+        <td class="num">0% verlegd</td>
+        <td class="num">EUR 2.500,00</td>
+      </tr></tbody>
+</table>
+<table class="totals">
+  <tr><td>Totaal excl. btw</td><td class="num">EUR 2.500,00</td></tr>
+  <tr>
+        <td>Uitvoer, 0% btw: EUR 2.500,00 excl. btw</td>
+        <td class="num">EUR 0,00</td>
+      </tr>
+  <tr class="total"><td>Totaal</td><td class="num">EUR 2.500,00</td></tr>
+</table>
+<div class="note"><strong>Uitvoer, 0% btw</strong><br>Btw-id afnemer: <br>Btw-id leverancier: NL123456789B01</div>
+
+<footer>
+  Graag betaling van EUR 2.500,00 voor 17-04-2026 op NL91ABNA0417164300 t.n.v. Fietsenmaker &amp; Zoon &quot;De Ketting&quot;, onder vermelding van 2026-0007.<br>
+  Dank voor de opdracht.<br>Vragen? Bel &lt;ons&gt;.
+</footer>
+</body></html>

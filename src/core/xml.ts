@@ -1,5 +1,5 @@
 /**
- * A small, strict XML reader for bank statements: elements, attributes, text, CDATA, comments,
+ * A small, strict XML reader for bank statements, auditfiles and UBL invoices: elements, attributes, text, CDATA, comments,
  * processing instructions and the five predefined plus numeric entities. No DTDs, no external
  * entities (so no XXE), no namespaces beyond stripping the prefix: CAMT files are read by local name.
  */
@@ -135,6 +135,19 @@ export function parseXml(input: string): XmlElement {
   if (stack.length > 0) throw new XmlError(`Onverwacht einde van het bestand: <${stack.at(-1)!.qname}> is niet gesloten`);
   if (!root) throw new XmlError('Geen XML-element gevonden');
   return root;
+}
+
+/** Decodes the bytes by the encoding in the XML declaration (UTF-8 or ISO-8859-1/Windows-1252). */
+export function decodeXml(input: string | Uint8Array): string {
+  if (typeof input === 'string') return input.replace(/^\uFEFF/, '');
+  const head = new TextDecoder('latin1').decode(input.subarray(0, 200));
+  const declared = /encoding=["']([\w-]+)["']/i.exec(head)?.[1]?.toLowerCase();
+  const latin = declared === 'iso-8859-1' || declared === 'windows-1252' || declared === 'latin1';
+  try {
+    return new TextDecoder(latin ? 'windows-1252' : 'utf-8', { fatal: true }).decode(input).replace(/^\uFEFF/, '');
+  } catch {
+    throw new XmlError('Het bestand is geen geldige tekst in de opgegeven tekenset');
+  }
 }
 
 /** The first child at a path of local names, e.g. child(el, 'Bal', 'Amt'). */

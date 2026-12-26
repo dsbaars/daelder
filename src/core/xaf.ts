@@ -5,7 +5,7 @@ import { SHARED_CHART } from './ledger-chart';
 import { type PartnerRole, type PartnerTarget, describedRole, partnerRoleOfName, partnerTarget, rgsPartnerPosition } from './partners';
 import { type AccountType, type SystemRole } from './seed-data';
 import { type Rubric, type VatCodeDef, vatOnBase } from './vat';
-import { type XmlElement, XmlError, child, children, parseXml, textAt } from './xml';
+import { type XmlElement, XmlError, child, children, decodeXml, parseXml, textAt } from './xml';
 
 /**
  * The XML Auditfile Financieel (XAF) 3.2 and 4.0, as exported by Moneybird and other packages
@@ -236,16 +236,13 @@ function address(el: XmlElement | undefined): XafAddress | null {
   return { street, postalCode: shortText(el, 'postalCode'), city: shortText(el, 'city'), country: shortText(el, 'country') };
 }
 
-/** Decodes the bytes by the encoding in the XML declaration (UTF-8 or ISO-8859-1/Windows-1252). */
+/** The text of an auditfile, by the encoding in its XML declaration. */
 export function decodeXaf(input: string | Uint8Array): string {
-  if (typeof input === 'string') return input.replace(/^\uFEFF/, '');
-  const head = new TextDecoder('latin1').decode(input.subarray(0, 200));
-  const declared = /encoding=["']([\w-]+)["']/i.exec(head)?.[1]?.toLowerCase();
-  const latin = declared === 'iso-8859-1' || declared === 'windows-1252' || declared === 'latin1';
   try {
-    return new TextDecoder(latin ? 'windows-1252' : 'utf-8', { fatal: true }).decode(input).replace(/^\uFEFF/, '');
-  } catch {
-    throw new XafError('Het bestand is geen geldige tekst in de opgegeven tekenset');
+    return decodeXml(input);
+  } catch (e) {
+    if (e instanceof XmlError) throw new XafError(e.message);
+    throw e;
   }
 }
 

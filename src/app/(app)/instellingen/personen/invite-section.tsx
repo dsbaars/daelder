@@ -130,7 +130,7 @@ export function InviteSection({ administration, invitations, sessionId }: { admi
           {made && (
             <div className="flex flex-col gap-3 border-t border-rule pt-4" data-testid="invite-result">
               <p>
-                Uitnodiging van {made.name} voor {administration.name} gemaakt. De app verstuurt geen e-mail: stuur deze link zelf, en alleen aan deze persoon. Hij werkt één keer, tot en met {made.expiresOn}, en je ziet hem hierna niet meer.
+                Uitnodiging van {made.name} voor {administration.name} gemaakt. De app mailt deze link niet: stuur hem zelf, en alleen aan deze persoon. Hij werkt één keer, tot en met {made.expiresOn}, en je ziet hem hierna niet meer.
               </p>
               <Input aria-label="Uitnodigingslink" value={made.url} readOnly onFocus={(e) => e.target.select()} />
               <div className="flex flex-wrap items-center gap-3">

@@ -21,7 +21,7 @@ test('an owner invites a bookkeeper, who closes a VAT quarter, and sees that the
   await expect(page.getByRole('radio', { name: 'Volledig' })).toBeChecked();
   const person = invitedPerson('Bea Boekhouder');
   await fillInvitation(page, person);
-  await expect(page.getByTestId('invite-result')).toContainText('De app verstuurt geen e-mail');
+  await expect(page.getByTestId('invite-result')).toContainText('De app mailt deze link niet');
   await expect(page.getByTestId('invite-result')).toContainText(administration);
   const path = await shownLink(page);
   await expect(page.getByTestId('invitation-row')).toContainText(person.email);

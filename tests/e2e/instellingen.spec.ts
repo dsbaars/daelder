@@ -44,7 +44,7 @@ test('the owner finds every setting in its section and the old addresses keep wo
   }
 
   await page.setViewportSize({ width: 375, height: 812 });
-  for (const path of ['', '/facturen', '/boekhouding', '/toegang', '/backups']) {
+  for (const path of ['', '/facturen', '/email', '/boekhouding', '/toegang', '/backups']) {
     await page.goto(`/instellingen${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await expectNoSidewaysScroll(page);

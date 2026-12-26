@@ -35,6 +35,7 @@ export const SETTINGS_ITEM: NavItem = { href: '/instellingen', title: 'Instellin
 export const SETTINGS_SECTIONS: readonly { href: string; title: string; pages?: readonly string[] }[] = [
   { href: '/instellingen', title: 'Bedrijf' },
   { href: '/instellingen/facturen', title: 'Facturen' },
+  { href: '/instellingen/email', title: 'E-mail' },
   { href: '/instellingen/boekhouding', title: 'Boekhouding', pages: ['/instellingen/grootboekschema', '/instellingen/import'] },
   { href: '/instellingen/toegang', title: 'Toegang', pages: ['/instellingen/personen', '/instellingen/activiteit'] },
   { href: '/instellingen/backups', title: 'Backups' },

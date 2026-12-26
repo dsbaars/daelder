@@ -162,6 +162,13 @@
       "when": 1794434095000,
       "tag": "0022_answered_model",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1794437694000,
+      "tag": "0023_opening_balance",
+      "breakpoints": true
     }
   ]
 }

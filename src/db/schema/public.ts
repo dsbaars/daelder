@@ -442,7 +442,7 @@ export const documents = pgTable(
     unique('documents_administration_id_sha256_key').on(t.administrationId, t.sha256),
     unique('documents_storage_key_key').on(t.storageKey),
     foreignKey({ name: 'documents_derived_from_fk', columns: [t.administrationId, t.derivedFromDocumentId], foreignColumns: [t.administrationId, t.id] }),
-    check('documents_kind_check', sql`${t.kind} in ('purchase', 'sales_pdf', 'bank_file', 'ledger_file', 'logo', 'export')`),
+    check('documents_kind_check', sql`${t.kind} in ('purchase', 'sales_pdf', 'bank_file', 'ledger_file', 'logo', 'export', 'ubl_invoice')`),
     check('documents_uploaded_via_check', sql`${t.uploadedVia} in ('ui', 'mcp', 'system')`),
     check('documents_size_check', sql`${t.sizeBytes} >= 0`),
     check('documents_sha256_check', sql`${t.sha256} ~ '^[0-9a-f]{64}$'`),
@@ -532,8 +532,10 @@ export const salesInvoices = pgTable(
     buyerSnapshot: jsonb('buyer_snapshot'),
     vatSnapshot: jsonb('vat_snapshot'),
     isImported: boolean('is_imported').notNull().default(false),
-    /** The XAF import that created this open item (0007_ledger_import.sql); set exactly when is_imported. */
+    /** The import or start that created this open item (0007_ledger_import.sql); set exactly when is_imported. */
     ledgerImportId: uuid('ledger_import_id'),
+    /** The UBL file this open item was read from (0023_opening_balance.sql). */
+    sourceDocumentId: uuid('source_document_id'),
     finalizedAt: timestamp('finalized_at', { withTimezone: true }),
     finalizedByUserId: text('finalized_by_user_id'),
     createdAt: createdAt(),
@@ -543,6 +545,7 @@ export const salesInvoices = pgTable(
     unique('sales_invoices_administration_id_id_key').on(t.administrationId, t.id),
     unique('sales_invoices_administration_id_number_key').on(t.administrationId, t.number),
     foreignKey({ name: 'sales_invoices_contact_fk', columns: [t.administrationId, t.contactId], foreignColumns: [contacts.administrationId, contacts.id] }),
+    foreignKey({ name: 'sales_invoices_source_document_fk', columns: [t.administrationId, t.sourceDocumentId], foreignColumns: [documents.administrationId, documents.id] }),
     foreignKey({ name: 'sales_invoices_credited_fk', columns: [t.administrationId, t.creditedInvoiceId], foreignColumns: [t.administrationId, t.id] }),
     check('sales_invoices_kind_check', sql`${t.kind} in ('invoice', 'credit_note')`),
     check('sales_invoices_status_check', sql`${t.status} in ('draft', 'final')`),
@@ -636,7 +639,7 @@ export const purchaseDocuments = pgTable(
     extractionId: uuid('extraction_id'),
     replacesId: uuid('replaces_id'),
     isImported: boolean('is_imported').notNull().default(false),
-    /** The XAF import that created this open item (0007_ledger_import.sql); set exactly when is_imported. */
+    /** The import or start that created this open item (0007_ledger_import.sql); set exactly when is_imported. */
     ledgerImportId: uuid('ledger_import_id'),
     bookedAt: timestamp('booked_at', { withTimezone: true }),
     bookedByUserId: text('booked_by_user_id'),
@@ -898,7 +901,8 @@ export const ledgerImports = pgTable(
   {
     id: id(),
     administrationId: administrationId(),
-    documentId: uuid('document_id').notNull(),
+    /** The auditfile; null for a start with an opening balance (0023_opening_balance.sql). */
+    documentId: uuid('document_id'),
     format: text('format').notNull(),
     fiscalYear: integer('fiscal_year').notNull(),
     periodStart: date('period_start').notNull(),

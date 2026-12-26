@@ -5,9 +5,9 @@ import { createTenant } from '../helpers/db';
 import { startAppServer } from '../helpers/http-server';
 import { signAccessToken } from '../helpers/tokens';
 
-// PLAN.md 8: the XAF import is not available via MCP (UI only).
+// PLAN.md 8: the XAF import and the start with an opening balance (issue #36) are not available via MCP (UI only).
 
-const IMPORT_TOOL = /xaf|auditfile|ledger_import|ledger_file|import_ledger|import_xaf/i;
+const IMPORT_TOOL = /xaf|auditfile|ledger_import|ledger_file|import_ledger|import_xaf|opening_balance|opening_invoice|ubl/i;
 let server: Awaited<ReturnType<typeof startAppServer>>;
 
 beforeAll(async () => {
@@ -18,7 +18,7 @@ afterAll(async () => {
   await server?.close();
 });
 
-describe('XAF import via MCP', () => {
+describe('XAF import and opening balance via MCP', () => {
   it('has no tool in the manifest or in tools/list', async () => {
     expect(Object.keys(TOOL_MANIFEST).filter((n) => IMPORT_TOOL.test(n))).toEqual([]);
     const t = await createTenant('MCP XAF');
@@ -28,7 +28,7 @@ describe('XAF import via MCP', () => {
     const { tools } = await client.listTools();
     expect(tools.length).toBeGreaterThan(0);
     expect(tools.map((x) => x.name).filter((n) => IMPORT_TOOL.test(n) || (/import/.test(n) && !/bank/.test(n)))).toEqual([]);
-    expect(tools.map((x) => x.description ?? '').filter((d) => /auditfile|XAF/i.test(d))).toEqual([]);
+    expect(tools.map((x) => x.description ?? '').filter((d) => /auditfile|XAF|UBL/i.test(d))).toEqual([]);
     await client.close();
   });
 });

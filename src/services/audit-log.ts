@@ -55,6 +55,8 @@ export const ACTION_LABELS: Record<Action | OtherAction, string> = {
   'fiscal_year.reopen': 'Boekjaar heropend',
   'ledger_file.upload': 'Auditfile geüpload',
   'ledger_import.confirm': 'Auditfile geïmporteerd',
+  'opening_balance.upload': 'Facturen voor de beginbalans geüpload',
+  'opening_balance.confirm': 'Beginbalans geboekt',
   'ledger_account.create': 'Grootboekrekening aangemaakt',
   'ledger_account.update': 'Grootboekrekening gewijzigd',
   'ledger_account.delete': 'Grootboekrekening verwijderd',

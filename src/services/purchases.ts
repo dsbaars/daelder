@@ -1043,6 +1043,7 @@ export async function reversePurchaseDocument(ctx: Ctx, input: { id: string; dat
     const [d] = await tx.select().from(purchaseDocuments).where(and(eq(purchaseDocuments.administrationId, ctx.administrationId), eq(purchaseDocuments.id, data.id))).for('update');
     if (!d) throw notFound('Inkoopstuk');
     if (d.status !== 'booked') throw new ServiceError('validation', 'Alleen een geboekt inkoopstuk kan worden tegengeboekt.');
+    if (d.isImported) throw new ServiceError('validation', 'Dit stuk komt uit je vorige pakket en hoort bij de beginbalans. Het kan niet worden tegengeboekt; corrigeer het met een memoriaalboeking.');
     const open = (await openAmounts(tx, ctx.administrationId, [d.id])).get(d.id) ?? 0;
     if (open !== d.totalCents) {
       const { words } = await loadProfile(tx, ctx.administrationId);

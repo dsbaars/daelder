@@ -76,7 +76,7 @@ export const salesInvoiceSummarySchema = z.object({
   openCents: z.number().int().nullable(),
   paid: z.boolean(),
   finalizedAt: z.string().nullable(),
-  /** Created by an XAF import (open item at the import's year end): no lines and no PDF. */
+  /** An open item from the previous software (auditfile or opening balance): no lines and no PDF. */
   isImported: z.boolean(),
 });
 export type SalesInvoiceSummary = z.infer<typeof salesInvoiceSummarySchema>;
@@ -90,6 +90,7 @@ export const salesInvoiceSchema = salesInvoiceSummarySchema.extend({
   creditedBefore: z.array(z.object({ vatCode: z.string(), rateBps: z.number().int(), baseCents: z.number().int(), vatCents: z.number().int() })),
   journalEntryId: z.uuid().nullable(),
   pdfDocumentId: z.uuid().nullable(),
+  sourceDocumentId: z.uuid().nullable().describe('Het originele UBL-bestand van een factuur uit het vorige pakket; op te halen met get_document.'),
   lines: z.array(salesInvoiceLineSchema),
 });
 export type SalesInvoice = z.infer<typeof salesInvoiceSchema>;
@@ -293,7 +294,7 @@ function toSummary(r: SummaryRow, open: Map<string, number>): SalesInvoiceSummar
 
 async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> {
   const [row] = await tx
-    .select({ ...summaryColumns, notes: salesInvoices.notes, version: versionColumn })
+    .select({ ...summaryColumns, notes: salesInvoices.notes, sourceDocumentId: salesInvoices.sourceDocumentId, version: versionColumn })
     .from(salesInvoices)
     .innerJoin(contacts, and(eq(contacts.administrationId, salesInvoices.administrationId), eq(contacts.id, salesInvoices.contactId)))
     .where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.id, id)));
@@ -330,7 +331,7 @@ async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> 
     creditedInvoiceNumber = orig?.number ?? null;
   }
   const open = await openAmounts(tx, ctx.administrationId, [id]);
-  const { notes, version, ...summary } = row;
+  const { notes, version, sourceDocumentId, ...summary } = row;
   return salesInvoiceSchema.parse({
     ...toSummary(summary as SummaryRow, open),
     notes,
@@ -339,6 +340,7 @@ async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> 
     creditedBefore: row.status === 'draft' ? await loadCreditedBefore(tx, ctx.administrationId, row.creditedInvoiceId) : [],
     journalEntryId: entry?.id ?? null,
     pdfDocumentId: pdf?.id ?? null,
+    sourceDocumentId,
     lines,
   });
 }

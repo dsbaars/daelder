@@ -21,6 +21,7 @@ import * as purchases from '../../src/services/purchases';
 import * as reports from '../../src/services/reports';
 import { createResultAppropriationDraft } from '../../src/services/result-appropriation';
 import { updatePartners } from '../../src/services/partners';
+import { updateInvoiceLanguages } from '../../src/services/invoice-languages';
 import { mutate } from '../../src/services/run';
 import * as sales from '../../src/services/sales-invoices';
 import { removeLogo, uploadLogo } from '../../src/services/settings';
@@ -122,6 +123,7 @@ const CALLS: Record<Action, (p: Person) => Promise<unknown>> = {
   'administration.upload_logo': ({ ctx }) => uploadLogo(ctx, { filename: 'logo.png', mimeType: 'image/png', bytes: PNG }),
   'administration.remove_logo': ({ ctx }) => removeLogo(ctx),
   'administration.invoice_numbering': ({ ctx }) => sales.setInvoiceNumbering(ctx, { format: '{jjjj}-{nnnn}' }),
+  'administration.invoice_languages': ({ ctx }) => updateInvoiceLanguages(ctx, { languages: [{ language: 'en', dateNotation: 'iso', footer: null }] }),
   'partner.update': ({ ctx }) => updatePartners(ctx, { partners: [] }),
   'administration.onboard': ({ ctx }) => admin.completeOnboarding(ctx, { legalForm: 'sole_proprietorship' }),
   'member.invite': ({ ctx, session }) => members.inviteMember(ctx, session, { name: 'Nieuw', email: `${unique()}@example.test`, role: 'viewer' }),

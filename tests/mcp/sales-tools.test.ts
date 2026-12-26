@@ -163,6 +163,32 @@ describe('sales flow via MCP', () => {
     await client.close();
   });
 
+  it('reads and sets the language of contacts and drafts', async () => {
+    const client = await connect(A);
+    type Invoice = { id: string; language: string };
+    const contact = await call<Invoice>(client, 'create_contact', { company_name: 'Example Ltd', country_code: 'IE', idempotency_key: 'lang-contact' });
+    // Not guessed from the country.
+    expect(contact.language).toBe('nl');
+    expect((await call<Invoice>(client, 'update_contact', { id: contact.id, language: 'en', idempotency_key: 'lang-contact-en' })).language).toBe('en');
+    expect((await call<Invoice>(client, 'get_contact', { id: contact.id })).language).toBe('en');
+    expect((await call<{ items: Invoice[] }>(client, 'list_contacts', { search: 'Example Ltd' })).items.map((c) => c.language)).toEqual(['en']);
+    expect((await call<Invoice>(client, 'create_contact', { company_name: 'Direct', language: 'en', idempotency_key: 'lang-contact-2' })).language).toBe('en');
+
+    const draft = await call<Invoice>(client, 'create_sales_invoice_draft', { contact_id: contact.id, idempotency_key: 'lang-draft' });
+    expect(draft.language).toBe('en');
+    expect((await call<Invoice>(client, 'create_sales_invoice_draft', { contact_id: contact.id, language: 'nl', idempotency_key: 'lang-draft-nl' })).language).toBe('nl');
+    expect((await call<Invoice>(client, 'update_sales_invoice_draft', { id: draft.id, notes: 'x', idempotency_key: 'lang-draft-notes' })).language).toBe('en');
+    expect((await call<Invoice>(client, 'update_sales_invoice_draft', { id: draft.id, language: 'nl', idempotency_key: 'lang-draft-change' })).language).toBe('nl');
+    expect((await call<Invoice>(client, 'get_sales_invoice', { id: draft.id })).language).toBe('nl');
+    for (const [name, args] of [['create_contact', { company_name: 'x' }], ['update_contact', { id: contact.id }], ['create_sales_invoice_draft', { contact_id: contact.id }], ['update_sales_invoice_draft', { id: draft.id }]] as const) {
+      expect(await callError(client, name, { ...args, language: 'xx', idempotency_key: `lang-wrong-${name}` }), name).toMatch(/language/);
+    }
+
+    const final = await finalInvoice(A.ctx, (await call<Invoice>(client, 'create_contact', { company_name: 'Final Ltd', address_line1: 'Main Street 1', postal_code: 'D01', city: 'Dublin', language: 'en', idempotency_key: 'lang-contact-3' })).id);
+    expect((await call<Invoice>(client, 'create_credit_note_draft', { invoice_id: final.id, idempotency_key: 'lang-credit' })).language).toBe('en');
+    await client.close();
+  });
+
   it('records MCP mutations in the audit log with source mcp', async () => {
     const r = await asOwner<{ action: string; source: string }>(`select distinct action, source from audit_log where administration_id = $1 and source = 'mcp' order by 1`, [A.administrationId]);
     expect(r.rows.map((x) => x.action)).toEqual(

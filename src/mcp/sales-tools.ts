@@ -1,5 +1,6 @@
 import { type McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { LANGUAGE_CODES } from '@/core/languages';
 import { type Ctx, ServiceError } from '@/services/context';
 import { contactSchema, createContact, getContact, listContacts, updateContact } from '@/services/contacts';
 import { documentWithUrlSchema, getDocument } from '@/services/documents';
@@ -30,6 +31,8 @@ function requireWrite(ctx: Ctx) {
   if (!ctx.scopes?.includes('write')) throw new ServiceError('forbidden', 'insufficient_scope: deze tool vereist de scope write.');
 }
 
+const language = z.enum(LANGUAGE_CODES).optional();
+
 const contactFields = {
   is_customer: z.boolean().optional(),
   is_supplier: z.boolean().optional(),
@@ -48,6 +51,7 @@ const contactFields = {
   default_sales_vat_code_id: uuid.nullable().optional(),
   default_purchase_vat_code_id: uuid.nullable().optional(),
   default_expense_account_id: uuid.nullable().optional(),
+  language: language.describe('Taal van de facturen aan dit contact, standaard nl. Wordt niet uit het land afgeleid.'),
   external_ref: z.string().max(100).nullable().optional(),
 };
 
@@ -72,6 +76,7 @@ function contactToService(a: ContactArgs) {
     defaultSalesVatCodeId: a.default_sales_vat_code_id,
     defaultPurchaseVatCodeId: a.default_purchase_vat_code_id,
     defaultExpenseAccountId: a.default_expense_account_id,
+    language: a.language,
     externalRef: a.external_ref,
   };
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
@@ -282,6 +287,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
           delivery_date: z.iso.date().nullable().optional(),
           reference: z.string().max(200).nullable().optional(),
           notes: z.string().max(2000).nullable().optional(),
+          language: language.describe('Taal van de pdf, standaard die van het contact. Omschrijvingen en notities worden niet vertaald.'),
           lines: z.array(lineInput).max(200).default([]),
           idempotency_key: idempotencyKey,
         })
@@ -298,6 +304,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
           deliveryDate: a.delivery_date,
           reference: a.reference,
           notes: a.notes,
+          language: a.language,
           lines: linesToService(a.lines),
           idempotencyKey: a.idempotency_key,
         });
@@ -317,6 +324,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
           delivery_date: z.iso.date().nullable().optional(),
           reference: z.string().max(200).nullable().optional(),
           notes: z.string().max(2000).nullable().optional(),
+          language: language.describe('Taal van de pdf. Bij een ander contact zonder language wordt het de taal van dat contact.'),
           lines: z.array(lineInput).max(200).optional(),
           expected_version: z.string().max(50).optional().describe('version uit get_sales_invoice: weigert als het concept daarna is gewijzigd.'),
           idempotency_key: idempotencyKey,
@@ -336,6 +344,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
           deliveryDate: a.delivery_date,
           reference: a.reference,
           notes: a.notes,
+          language: a.language,
           lines: linesToService(a.lines),
           idempotencyKey: a.idempotency_key,
         });

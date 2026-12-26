@@ -1,5 +1,6 @@
 import { and, asc, eq, gt, ilike, isNull, or } from 'drizzle-orm';
 import { z } from 'zod';
+import { LANGUAGE_CODES } from '@/core/languages';
 import { contacts } from '@/db/schema/public';
 import { type Ctx, notFound } from './context';
 import { type Page } from './pagination';
@@ -25,6 +26,7 @@ export const contactSchema = z.object({
   defaultExpenseAccountId: z.uuid().nullable(),
   defaultPurchaseVatCodeId: z.uuid().nullable(),
   defaultSalesVatCodeId: z.uuid().nullable(),
+  language: z.enum(LANGUAGE_CODES).describe('Taal van de facturen aan dit contact.'),
   externalRef: z.string().nullable(),
   archived: z.boolean(),
 });
@@ -49,6 +51,7 @@ const columns = {
   defaultExpenseAccountId: contacts.defaultExpenseAccountId,
   defaultPurchaseVatCodeId: contacts.defaultPurchaseVatCodeId,
   defaultSalesVatCodeId: contacts.defaultSalesVatCodeId,
+  language: contacts.language,
   externalRef: contacts.externalRef,
   archivedAt: contacts.archivedAt,
 };
@@ -86,6 +89,8 @@ const contactFields = {
   defaultExpenseAccountId: z.uuid().nullable(),
   defaultPurchaseVatCodeId: z.uuid().nullable(),
   defaultSalesVatCodeId: z.uuid().nullable(),
+  /** Never derived from the country (B156). */
+  language: z.enum(LANGUAGE_CODES),
   externalRef: text(100),
 };
 
@@ -108,6 +113,7 @@ export const createContactInput = z
     defaultExpenseAccountId: contactFields.defaultExpenseAccountId.optional(),
     defaultPurchaseVatCodeId: contactFields.defaultPurchaseVatCodeId.optional(),
     defaultSalesVatCodeId: contactFields.defaultSalesVatCodeId.optional(),
+    language: contactFields.language.optional(),
     externalRef: contactFields.externalRef.optional(),
     idempotencyKey: z.string().min(1).max(200).optional(),
   })

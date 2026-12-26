@@ -13,6 +13,7 @@ import {
   validateFinalization,
   validateNumberFormat,
 } from '@/core/sales-invoice';
+import { LANGUAGE_CODES, type Language } from '@/core/languages';
 import { directReceiptMessage, directReceiptWindow, findDirectReceipt } from '@/core/purchase-duplicates';
 import { type VatCodeDef, vatCodeMap } from '@/core/vat';
 import { today } from '@/core/today';
@@ -33,10 +34,12 @@ import {
 import { type Tx } from '@/db/types';
 import { type BuyerSnapshot, type InvoiceView, type SellerSnapshot, type VatSnapshot, renderInvoiceHtml } from '@/lib/pdf/invoice-html';
 import { renderPdf } from '@/lib/pdf/render';
+import { translator } from '@/i18n/translator';
 import { getStorage } from '@/lib/storage';
 import { type Ctx, ServiceError, notFound } from './context';
 import { closedPeriods, directlyBooked, ibansOf } from './direct-payments';
 import { storeDocument } from './documents';
+import { loadInvoicePresentation } from './invoice-languages';
 import { mutate, parseInput, read } from './run';
 import { checkCodeFits, loadVatPeriod, noVatCode } from './vat-period';
 
@@ -68,6 +71,8 @@ export const salesInvoiceSummarySchema = z.object({
   deliveryDate: z.string().nullable(),
   dueDate: z.string().nullable(),
   reference: z.string().nullable(),
+  /** Of the PDF; the texts the user typed are printed as typed. */
+  language: z.enum(LANGUAGE_CODES).describe('Taal van de factuur-pdf.'),
   /** Document amounts, always positive; a credit note subtracts them. */
   subtotalCents: z.number().int(),
   vatCents: z.number().int(),
@@ -116,6 +121,7 @@ export const createSalesInvoiceDraftInput = z
     deliveryDate: z.iso.date().nullable().optional(),
     reference: optionalText(200),
     notes: optionalText(2000),
+    language: z.enum(LANGUAGE_CODES).optional(),
     lines: z.array(invoiceLineInput).max(200).default([]),
     idempotencyKey,
   })
@@ -129,6 +135,7 @@ export const updateSalesInvoiceDraftInput = z
     deliveryDate: z.iso.date().nullable().optional(),
     reference: optionalText(200),
     notes: optionalText(2000),
+    language: z.enum(LANGUAGE_CODES).optional(),
     /** Replaces all lines when given. */
     lines: z.array(invoiceLineInput).max(200).optional(),
     expectedVersion: z.string().max(50).optional(),
@@ -262,6 +269,7 @@ const summaryColumns = {
   deliveryDate: salesInvoices.deliveryDate,
   dueDate: salesInvoices.dueDate,
   reference: salesInvoices.reference,
+  language: salesInvoices.language,
   subtotalCents: salesInvoices.subtotalCents,
   vatCents: salesInvoices.vatCents,
   totalCents: salesInvoices.totalCents,
@@ -422,6 +430,7 @@ export async function createSalesInvoiceDraft(ctx: Ctx, input: z.input<typeof cr
         deliveryDate: data.deliveryDate ?? null,
         reference: data.reference ?? null,
         notes: data.notes ?? null,
+        language: data.language ?? contact.language,
       })
       .returning({ id: salesInvoices.id });
     if (!row) throw new Error('insert returned nothing');
@@ -445,6 +454,9 @@ export async function updateSalesInvoiceDraft(ctx: Ctx, input: z.input<typeof up
     if (data.deliveryDate !== undefined) set.deliveryDate = data.deliveryDate;
     if (data.reference !== undefined) set.reference = data.reference;
     if (data.notes !== undefined) set.notes = data.notes;
+    // Another customer has its own language, unless one is chosen in the same change (B156).
+    if (data.language !== undefined) set.language = data.language;
+    else if (contact.id !== current.contactId) set.language = contact.language;
     if (lineInputs) Object.assign(set, await writeLines(tx, ctx.administrationId, id, current.creditedInvoiceId, await resolveLines(tx, ctx.administrationId, contact, lineInputs)));
     if (Object.keys(set).length) await tx.update(salesInvoices).set(set).where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.id, id)));
     return { result: await loadInvoice(tx, ctx, id), entityId: id, summary: { fields: Object.keys(set) } };
@@ -494,6 +506,8 @@ export async function createCreditNoteDraft(ctx: Ctx, input: z.input<typeof crea
         invoiceDate: data.invoiceDate ?? today(),
         deliveryDate: orig.deliveryDate,
         reference: orig.reference,
+        // The language of an imported invoice is not known: that of the customer.
+        language: orig.isImported ? contact.language : orig.language,
       })
       .returning({ id: salesInvoices.id });
     if (!row) throw new Error('insert returned nothing');
@@ -590,8 +604,8 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
       iban: adm.iban,
       email: adm.email,
       phone: adm.phone,
-      invoiceFooter: adm.invoiceFooter,
       logoDocumentId: adm.logoDocumentId,
+      ...(await loadInvoicePresentation(tx, adm, inv.language)),
     };
     const buyer: BuyerSnapshot = {
       companyName: contact.companyName,
@@ -796,7 +810,7 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
     const [adm] = await tx.select().from(administrations).where(eq(administrations.id, ctx.administrationId));
     const contact = await loadContact(tx, ctx.administrationId, inv.contactId);
     if (!adm) throw notFound('Administratie');
-    seller = { name: adm.legalName ?? adm.name, addressLine1: adm.addressLine1, addressLine2: adm.addressLine2, postalCode: adm.postalCode, city: adm.city, countryCode: adm.countryCode, kvkNumber: adm.kvkNumber, vatId: adm.vatId, iban: adm.iban, email: adm.email, phone: adm.phone, invoiceFooter: adm.invoiceFooter, logoDocumentId: adm.logoDocumentId };
+    seller = { name: adm.legalName ?? adm.name, addressLine1: adm.addressLine1, addressLine2: adm.addressLine2, postalCode: adm.postalCode, city: adm.city, countryCode: adm.countryCode, kvkNumber: adm.kvkNumber, vatId: adm.vatId, iban: adm.iban, email: adm.email, phone: adm.phone, logoDocumentId: adm.logoDocumentId, ...(await loadInvoicePresentation(tx, adm, inv.language)) };
     buyer = { companyName: contact.companyName, attention: contact.attention, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, countryCode: contact.countryCode, vatId: contact.vatId, kvkNumber: contact.kvkNumber };
     const codes = vatCodeMap(lineRows.map((r) => toDef(r.code)));
     const totals = invoiceTotals(lines, codes, await loadCreditedBefore(tx, ctx.administrationId, inv.creditedInvoiceId));
@@ -836,8 +850,9 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
   };
 }
 
-export function invoicePdfFilename(v: { kind: string; number: string | null }): string {
-  return `${v.kind === 'credit_note' ? 'creditfactuur' : 'factuur'}-${(v.number ?? 'concept').replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
+export function invoicePdfFilename(v: { kind: string; number: string | null; language: Language }): string {
+  const t = translator(v.language, 'invoice');
+  return `${t(v.kind === 'credit_note' ? 'filename.creditNote' : 'filename.invoice')}-${(v.number ?? t('draft.title')).replace(/[^A-Za-z0-9._-]/g, '_')}.pdf`;
 }
 
 /**
@@ -852,7 +867,7 @@ export async function getSalesInvoicePdf(ctx: Ctx, id: string): Promise<{ filena
       .from(documents)
       .where(and(eq(documents.administrationId, ctx.administrationId), eq(documents.salesInvoiceId, iid), eq(documents.kind, 'sales_pdf')));
     const view = doc ? null : await invoiceView(tx, ctx, iid);
-    const [inv] = await tx.select({ kind: salesInvoices.kind, number: salesInvoices.number }).from(salesInvoices).where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.id, iid)));
+    const [inv] = await tx.select({ kind: salesInvoices.kind, number: salesInvoices.number, language: salesInvoices.language }).from(salesInvoices).where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.id, iid)));
     if (!inv) throw notFound('Factuur');
     return { doc, view, inv };
   });

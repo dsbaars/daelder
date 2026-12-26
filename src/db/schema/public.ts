@@ -15,6 +15,7 @@ import {
   uniqueIndex,
   uuid,
 } from 'drizzle-orm/pg-core';
+import type { DateNotation, Language } from '../../core/languages';
 import type { LegalForm } from '../../core/legal-forms';
 import type { PartnerRole } from '../../core/partners';
 import type { VatPeriod } from '../../core/vat-period';
@@ -30,6 +31,9 @@ const administrationId = () =>
     .notNull()
     .references(() => administrations.id);
 const createdAt = () => timestamp('created_at', { withTimezone: true }).notNull().defaultNow();
+/** Which languages there are is in the code, so that a new one needs no migration; the checks only see the form. */
+const language = () => text('language').$type<Language>().notNull();
+const languageForm = sql.raw(`~ '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'`);
 const money = (name: string) => bigint(name, { mode: 'number' });
 
 export const administrations = pgTable(
@@ -473,6 +477,8 @@ export const contacts = pgTable(
     defaultExpenseAccountId: uuid('default_expense_account_id'),
     defaultPurchaseVatCodeId: uuid('default_purchase_vat_code_id'),
     defaultSalesVatCodeId: uuid('default_sales_vat_code_id'),
+    /** Of the invoices to this contact. */
+    language: language().default('nl'),
     externalRef: text('external_ref'),
     archivedAt: timestamp('archived_at', { withTimezone: true }),
     createdAt: createdAt(),
@@ -484,6 +490,7 @@ export const contacts = pgTable(
     foreignKey({ name: 'contacts_default_sales_vat_code_fk', columns: [t.administrationId, t.defaultSalesVatCodeId], foreignColumns: [vatCodes.administrationId, vatCodes.id] }),
     check('contacts_country_check', sql`${t.countryCode} ~ '^[A-Z]{2}$'`),
     check('contacts_payment_term_check', sql`${t.paymentTermDays} is null or ${t.paymentTermDays} between 0 and 365`),
+    check('contacts_language_check', sql`${t.language} ${languageForm}`),
     check('contacts_name_check', sql`length(${t.companyName}) between 1 and 200`),
   ],
 );
@@ -510,6 +517,23 @@ export const products = pgTable(
   ],
 );
 
+/** What the owner chose for the invoices in a language; without a row the defaults of the language count. */
+export const invoiceLanguageSettings = pgTable(
+  'invoice_language_settings',
+  {
+    administrationId: administrationId(),
+    language: language(),
+    dateNotation: text('date_notation').$type<DateNotation>().notNull(),
+    /** Null: the general footer of the administration. */
+    footer: text('footer'),
+  },
+  (t) => [
+    primaryKey({ name: 'invoice_language_settings_pkey', columns: [t.administrationId, t.language] }),
+    check('invoice_language_settings_language_check', sql`${t.language} ${languageForm}`),
+    check('invoice_language_settings_date_notation_check', sql`${t.dateNotation} in ('long', 'numeric', 'iso')`),
+  ],
+);
+
 export const salesInvoices = pgTable(
   'sales_invoices',
   {
@@ -525,6 +549,7 @@ export const salesInvoices = pgTable(
     dueDate: date('due_date'),
     reference: text('reference'),
     notes: text('notes'),
+    language: language().default('nl'),
     subtotalCents: money('subtotal_cents'),
     vatCents: money('vat_cents'),
     totalCents: money('total_cents'),
@@ -554,6 +579,7 @@ export const salesInvoices = pgTable(
             and ${t.dueDate} is not null and ${t.finalizedAt} is not null and ${t.totalCents} = ${t.subtotalCents} + ${t.vatCents})`,
     ),
     check('sales_invoices_credit_check', sql`(${t.kind} = 'credit_note') = (${t.creditedInvoiceId} is not null)`),
+    check('sales_invoices_language_check', sql`${t.language} ${languageForm}`),
     check('sales_invoices_not_self_check', sql`${t.creditedInvoiceId} is null or ${t.creditedInvoiceId} <> ${t.id}`),
   ],
 );

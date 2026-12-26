@@ -182,3 +182,25 @@ export function makeCertificates(host = 'localhost'): { ca: string; caFile: stri
   const caFile = path.join(dir, 'ca.pem');
   return { ca: run('x509', '-in', 'ca.pem'), caFile, server: leaf('server', host), otherHost: leaf('other', 'other.example.com'), remove: () => rmSync(dir, { recursive: true, force: true }) };
 }
+
+/** The text and headers of a received message, decoded. */
+export function readMail(raw: string): { headers: string; text: string; attachments: { filename: string; bytes: Buffer }[] } {
+  const [head = ''] = raw.split('\r\n\r\n', 1);
+  const headers = head.replace(/\r\n[ \t]+/g, ' ');
+  const decode = (part: string): Buffer => {
+    const split = part.indexOf('\r\n\r\n');
+    const h = part.slice(0, split);
+    const body = part.slice(split + 4);
+    if (/transfer-encoding: base64/i.test(h)) return Buffer.from(body, 'base64');
+    if (/transfer-encoding: quoted-printable/i.test(h)) return Buffer.from(body.replace(/=\r\n/g, '').replace(/=([0-9A-F]{2})/g, (_, x: string) => String.fromCharCode(parseInt(x, 16))), 'latin1');
+    return Buffer.from(body, 'latin1');
+  };
+  const boundary = /boundary="([^"]+)"/.exec(headers)?.[1];
+  const parts = boundary ? raw.split(`--${boundary}`).slice(1, -1).map((p) => p.replace(/^\r\n/, '').replace(/\r\n$/, '')) : [raw];
+  const text = parts.find((p) => /content-type: text\/plain/i.test(p));
+  const attachments = parts.filter((p) => /content-disposition: attachment/i.test(p)).map((p) => ({ filename: /filename="?([^"\r\n;]+)/.exec(p)?.[1] ?? '', bytes: decode(p) }));
+  const subject = headers.replace(/=\?UTF-8\?(Q|B)\?([^?]*)\?=\s*/gi, (_, kind: string, v: string) =>
+    kind.toUpperCase() === 'B' ? Buffer.from(v, 'base64').toString() : Buffer.from(v.replace(/_/g, ' ').replace(/=([0-9A-F]{2})/g, (__, x: string) => String.fromCharCode(parseInt(x, 16))), 'latin1').toString(),
+  );
+  return { headers: subject, text: text ? decode(text).toString('utf8').replace(/\r\n/g, '\n') : '', attachments };
+}

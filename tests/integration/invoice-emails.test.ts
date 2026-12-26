@@ -18,11 +18,11 @@ import { createCreditNoteDraft, finalizeSalesInvoice, getSalesInvoice, getSalesI
 import { ingCsv } from '../helpers/bank';
 import { accountId, asOwner, createTenant, inAppTransaction } from '../helpers/db';
 import { importAuditfile } from '../helpers/ledger-import';
-import { readMail, useMailServer } from '../helpers/mail';
+import { useMailServer } from '../helpers/mail';
 import { addPerson } from '../helpers/members';
 import { miniXaf } from '../helpers/mini-xaf';
 import { completeSeller, draft, dutchCustomer, finalInvoice } from '../helpers/sales';
-import type { SmtpServer } from '../helpers/smtp-server';
+import { type SmtpServer, readMail } from '../helpers/smtp-server';
 
 // Issue #45: sending with a local mail server, only invented data.
 
@@ -378,7 +378,7 @@ describe('texts', () => {
     expect((await listEmailTexts(T.ctx)).every((t) => t.isDefault)).toBe(true);
   });
 
-  it('warns about a value that is missing', async () => {
+  it('warns about a value that is missing and does not send its placeholder', async () => {
     const own = await createTenant('Zonder iban');
     await completeSeller(own.ctx, 'Zonder');
     const invoice = await finalInvoice(own.ctx, (await dutchCustomer(own.ctx)).id);
@@ -386,6 +386,11 @@ describe('texts', () => {
     const p = await previewInvoiceEmail(own.ctx, { invoiceId: invoice.id, kind: 'invoice' });
     expect(p).toMatchObject({ recipient: '', replyTo: null });
     expect(p.warnings).toEqual([expect.stringContaining('{iban}'), expect.stringContaining('post@example.com')]);
+    const go = (body: string) => sendInvoiceEmail(own.ctx, { invoiceId: invoice.id, kind: 'invoice', recipient: 'a@example.com', subject: p.subject, body, sequenceNo: p.sequenceNo, openCents: p.openCents });
+    await expect(go(p.body)).rejects.toThrow(/staat nog \{iban\}/);
+    expect(mail.received).toHaveLength(0);
+    expect((await getInvoiceEmailOptions(own.ctx, invoice.id)).history).toEqual([]);
+    expect((await go('Zonder rekeningnummer.')).status).toBe('sent');
   });
 });
 

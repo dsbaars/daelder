@@ -9,6 +9,7 @@ import {
   type EmailKind,
   type EmailStatus,
   type EmailText,
+  type EmailValues,
   REMINDER_KINDS,
   type ReminderKind,
   emailRefusal,
@@ -178,6 +179,29 @@ const previewInput = z.object({ invoiceId: z.uuid(), kind: z.union([z.enum(EMAIL
 
 const MOMENT = new Intl.DateTimeFormat('nl-NL', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Amsterdam' });
 
+/** What the placeholders stand for in an email about this invoice, with its sender and the address of the customer. */
+async function loadValues(tx: Tx, ctx: Ctx, invoice: SalesInvoice) {
+  const [contact] = await tx
+    .select({ email: contacts.email, attention: contacts.attention })
+    .from(contacts)
+    .where(and(eq(contacts.administrationId, ctx.administrationId), eq(contacts.id, invoice.contactId)));
+  if (!contact) throw notFound('Contact');
+  const sender = await loadSender(tx, ctx);
+  const values: EmailValues = {
+    contactPerson: contact.attention,
+    customerName: invoice.contactName,
+    invoiceNumber: invoice.number!,
+    invoiceDate: invoice.invoiceDate,
+    dueDate: invoice.dueDate,
+    totalCents: invoice.totalCents,
+    openCents: invoice.openCents ?? 0,
+    daysOverdue: daysOverdue(invoice.dueDate, today()),
+    iban: sender.iban,
+    companyName: sender.name,
+  };
+  return { values, sender, email: contact.email };
+}
+
 /** The email as it would go out, with the text of the administration filled in. `reminder` is the next reminder. */
 export async function previewInvoiceEmail(ctx: Ctx, input: z.input<typeof previewInput>): Promise<InvoiceEmailPreview> {
   refuseMcp(ctx);
@@ -192,24 +216,8 @@ export async function previewInvoiceEmail(ctx: Ctx, input: z.input<typeof previe
     const refusal = await refusals(tx, ctx, invoice);
     const refused = refusal(kind);
     if (refused) throw new ServiceError('validation', refused);
-    const [contact] = await tx
-      .select({ email: contacts.email, attention: contacts.attention })
-      .from(contacts)
-      .where(and(eq(contacts.administrationId, ctx.administrationId), eq(contacts.id, invoice.contactId)));
-    if (!contact) throw notFound('Contact');
-    const sender = await loadSender(tx, ctx);
-    const text = fillEmailText(kind, await loadEmailText(tx, ctx, kind), {
-      contactPerson: contact.attention,
-      customerName: invoice.contactName,
-      invoiceNumber: invoice.number!,
-      invoiceDate: invoice.invoiceDate,
-      dueDate: invoice.dueDate,
-      totalCents: invoice.totalCents,
-      openCents: invoice.openCents ?? 0,
-      daysOverdue: daysOverdue(invoice.dueDate, today()),
-      iban: sender.iban,
-      companyName: sender.name,
-    });
+    const { values, sender, email } = await loadValues(tx, ctx, invoice);
+    const text = fillEmailText(kind, await loadEmailText(tx, ctx, kind), values);
     const warnings: string[] = [];
     const last = history[0];
     if (last?.status === 'unknown') warnings.push(`Van de vorige e-mail (${MOMENT.format(new Date(last.createdAt))}) is niet bekend of die is verstuurd. Vraag het na of kijk bij je mailserver: als je opnieuw verstuurt, kan de klant hem dubbel krijgen.`);
@@ -226,7 +234,7 @@ export async function previewInvoiceEmail(ctx: Ctx, input: z.input<typeof previe
       kind,
       kinds: isReminder(kind) ? [...REMINDER_KINDS] : [kind],
       suggestedKind: isReminder(kind) ? next : kind,
-      recipient: contact.email ?? '',
+      recipient: email ?? '',
       from: config.from,
       fromName: sender.name,
       replyTo: sender.replyTo,
@@ -276,9 +284,12 @@ export async function sendInvoiceEmail(ctx: Ctx, input: z.input<typeof sendInvoi
   // Before the email is saved: making the PDF can take a moment and can fail.
   const checked = await read(ctx, async (tx) => {
     const invoice = await loadInvoice(tx, ctx, data.invoiceId);
-    return { invoice, refused: (await refusals(tx, ctx, invoice))(data.kind) };
+    const refused = (await refusals(tx, ctx, invoice))(data.kind);
+    return { invoice, refused, open: refused ? [] : fillEmailText(data.kind, text, (await loadValues(tx, ctx, invoice)).values).open };
   });
   if (checked.refused) throw new ServiceError('validation', checked.refused);
+  // Otherwise the customer would read "{iban}".
+  if (checked.open.length > 0) throw new ServiceError('validation', `In de e-mail staat nog ${checked.open.map((n) => `{${n}}`).join(' en ')} en daar is geen waarde voor. Haal het weg, of vul het aan bij de bedrijfsgegevens en open de e-mail opnieuw.`);
   const pdf = hasAttachment(data.kind, checked.invoice) ? await getSalesInvoicePdf(ctx, data.invoiceId) : null;
   limitEmails('emailUser', ctx.userId);
   limitEmails('emailDay', ctx.administrationId);

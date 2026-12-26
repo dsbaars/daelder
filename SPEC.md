@@ -35,6 +35,7 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
    stichting of vereniging), bij een vof of maatschap de vennoten met hun winstpercentage, bedrijfsgegevens en de start van de boekhouding. Eenmalig, niet via MCP.
 1. Instellingen: bedrijfsgegevens (naam, adres, KVK, btw-id, IBAN), logo,
    factuurnummerformaat, btw-tijdvak (kwartaal of geen btw-aangifte), KOR aan/uit.
+   Per factuurtaal een datumnotatie en een eigen voettekst.
    Bij een vof of maatschap ook de vennoten (twee tot negen) en hun percentages; alleen de eigenaar.
 2. Grootboekschema: standaard schema per rechtsvorm (eenmanszaak, vof of maatschap, bv, en
    stichting of vereniging) als seed:
@@ -52,7 +53,8 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 4. Contacten (klanten en leveranciers) en producten/diensten.
 5. Verkoopfacturen: concept > definitief > betaald. Nummer pas bij definitief maken,
    doorlopend zonder gaten. Voldoet aan de Nederlandse factuureisen. Pdf-generatie.
-   Creditfacturen.
+   Creditfacturen. De pdf is in het Nederlands of Engels: per contact te kiezen en op het concept
+   te wijzigen. Omschrijvingen en notities worden niet vertaald.
 6. Inkoop: upload van pdf of foto (ook via telefooncamera). Extractie van
    leverancier, datum, totaal, btw-bedrag en -tarief, omschrijving via de Claude API
    met een strikt schema. Gebruiker bevestigt en kiest de kostencategorie; de app

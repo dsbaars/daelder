@@ -50,6 +50,9 @@ de actuele documentatie. Fiscale keuzes met bron staan in docs/beslissingen.md
   voorgeschoten bon is een schuld per persoon op rekening 1650, er zijn geen nieuwe MCP-tools, wie iets aan een reserve of fonds
   toevoegt boekt dat zelf (B148), en migratie 0021. De boekhoud-reviewer heeft geen open bevindingen.
 
+Los van de fases: facturen in andere talen, te beginnen met Engels (27-12-2026, issue 40, B156 en B157, migratie 0022).
+De teksten staan in `messages/`, met `use-intl`, zodat de app later dezelfde bestanden kan gebruiken.
+
 Fase 8 t/m 15 zijn uitgewerkt op 24-12-2026, met een goal-prompt per fase, onder "Fase 8 t/m 15" in paragraaf 9.
 
 Per fase: afvinken met een korte notitie over wat afwijkt van dit plan.
@@ -329,7 +332,7 @@ Corrigeren is altijd een tegenboeking: een nieuwe post met omgekeerde tekens en
 **contacts**: `is_customer`, `is_supplier`, `company_name`, `attention`,
 `address_line1`, `address_line2`, `postal_code`, `city`, `country_code`, `email`,
 `phone`, `kvk_number`, `vat_id`, `payment_term_days`, `default_expense_account_id`,
-`default_purchase_vat_code_id`, `default_sales_vat_code_id`, `external_ref`,
+`default_purchase_vat_code_id`, `default_sales_vat_code_id`, `language`, `external_ref`,
 `archived_at`.
 
 **contact_ibans**: `contact_id`, `iban` (uniek per administratie). Wordt gevuld als
@@ -345,7 +348,7 @@ je een transactie aan een contact koppelt; voedt de match-suggesties.
 
 **sales_invoices**: `kind` (`invoice`, `credit_note`), `status` (`draft`, `final`),
 `number`, `contact_id`, `credited_invoice_id`, `invoice_date`, `delivery_date`,
-`due_date`, `reference`, `notes`, `subtotal_cents`, `vat_cents`, `total_cents`,
+`due_date`, `reference`, `notes`, `language`, `subtotal_cents`, `vat_cents`, `total_cents`,
 `seller_snapshot`, `buyer_snapshot` (jsonb), `is_imported`, `finalized_at`,
 `finalized_by_user_id`.
 - `UNIQUE (administration_id, number)`.
@@ -356,6 +359,9 @@ je een transactie aan een contact koppelt; voedt de match-suggesties.
 - "Betaald" is geen kolom maar volgt uit het journaal: het openstaande bedrag op
   debiteuren voor deze factuur is 0. De pdf wordt uit de snapshot gerenderd en als
   document bewaard; de factuurrij verandert daarbij niet.
+
+**invoice_language_settings**: `language`, `date_notation` (`long`, `numeric`, `iso`), `footer`. Een rij per
+taal die de eigenaar heeft ingesteld (B156). Welke talen er zijn staat in `src/core/languages.ts`, niet in de database.
 
 **sales_invoice_lines**: `invoice_id`, `position`, `product_id`, `description`,
 `quantity_milli`, `unit_price_cents`, `line_total_cents`, `vat_code_id`,

@@ -45,6 +45,30 @@ The backup test needs `pg_dump` 18 and otherwise runs it from the `postgres:18` 
 - Migrations that have been merged are not edited; add a new one.
 - Interface text is Dutch, code and commit messages are English.
 
+## Languages
+
+Invoices and credit notes can be printed in more than one language; the app itself is Dutch. The texts are ICU messages
+in `messages/<language>.json`, read by [use-intl](https://next-intl.dev/docs/environments/core-library), the core of
+next-intl. Dutch is the source. To add a language, without a migration:
+
+1. Add it to `LANGUAGES` in `src/core/languages.ts`: its name in the language itself, its locale, the notation of
+   numbers and dates, and the date notation it starts with.
+2. Copy `messages/nl.json` to `messages/<language>.json`, translate it, and add it to `MESSAGES` in
+   `src/i18n/translator.ts`. Keep the arguments, such as `{amount}`, and keep "btw verlegd" next to the translated term
+   (B157).
+3. Add its expected amounts, dates, months and countries to `src/core/invoice-format.test.ts` and an invoice to
+   `tests/integration/invoice-html.test.ts`, and look at a PDF.
+
+The forms, the settings and the MCP tools follow the list by themselves. A missing text is a type error, and
+`tests/integration/messages.test.ts` fails on an extra text or other arguments. A text that fails while printing gives
+an error, never its key on an invoice. Do not change how existing languages print a date or number: final invoices are
+only rendered when somebody first opens the PDF.
+
+**If the app is translated later:** `next-intl` reads the same files and the same syntax. Give the texts of the screens
+their own namespaces next to `invoice`, install `next-intl`, and load `MESSAGES[language]` in its request configuration.
+The language of a user is another choice than the language of an invoice, so keep using `translator(invoice language)`
+for documents.
+
 ## Pull requests
 
 Keep them to one subject, add tests, and make sure typecheck, lint and tests pass. Say how you checked the change, and for

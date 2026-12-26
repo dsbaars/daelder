@@ -1,6 +1,7 @@
 'use client';
 
 import { cn } from 'cn';
+import { useRouter } from 'next/navigation';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useCan } from '@/components/access-provider';
@@ -16,6 +17,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { formatEuro } from '@/core/money';
 import type { LegalFormWords } from '@/core/legal-form-profiles';
 import { formatDateNl } from '@/core/sales-invoice';
+import { sendEmailPath } from '@/lib/email-paths';
 import type { BankBookingInput, BankTransaction, BankTransactionSummary } from '@/services/bank';
 import { bookTransaction, listTransactions, loadTransaction, reverseTransaction } from '../actions';
 import { Combobox } from './combobox';
@@ -106,6 +108,7 @@ const ACTION = 'max-md:h-12 max-md:border-input max-md:px-2 max-md:whitespace-no
 
 export function ProcessFlow({ initial, ledgerAccounts, vatCodes, words, canBookPrivate, partners, people, withVat }: FlowProps) {
   const may = useCan();
+  const router = useRouter();
   // Without these the transactions can still be looked at, with nothing to click or press that books.
   const canBook = may('bank_transaction.book');
   const canReverse = may('bank_transaction.reverse');
@@ -234,6 +237,9 @@ export function ProcessFlow({ initial, ledgerAccounts, vatCodes, words, canBookP
     }
     toast.success(`${label}: boeking ${r.data.booking?.entryNo ?? ''} aangemaakt.`, toastPlace());
     for (const w of r.data.warnings) toast.warning(w.message, toastPlace());
+    for (const invoice of r.data.confirmations ?? []) {
+      toast.info(`Factuur ${invoice.number} is betaald.`, { ...toastPlace(), duration: 15_000, action: { label: 'Betaalbevestiging mailen', onClick: () => router.push(sendEmailPath(invoice.id, 'payment_confirmation')) } });
+    }
     await afterRemoval(detail.id);
   }
 

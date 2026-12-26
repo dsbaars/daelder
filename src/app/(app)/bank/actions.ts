@@ -22,6 +22,7 @@ import {
   updateBookingRule,
 } from '@/services/bank';
 import { ServiceError } from '@/services/context';
+import { offerPaymentConfirmations } from '@/services/invoice-emails';
 
 export interface ImportOutcome {
   filename: string;
@@ -94,9 +95,15 @@ export async function loadTransaction(id: string): Promise<ActionResult<BankTran
   return runAction(() => getBankTransaction(ctx, id));
 }
 
-export async function bookTransaction(id: string, booking: BankBookingInput): Promise<ActionResult<BankTransaction>> {
+export async function bookTransaction(id: string, booking: BankBookingInput): Promise<ActionResult<BankTransaction & { confirmations?: { id: string; number: string }[] }>> {
   const ctx = await requireActionCtx();
-  const r = await runAction(() => bookBankTransaction(ctx, { id, booking }));
+  const r = await runAction(async () => {
+    const booked = await bookBankTransaction(ctx, { id, booking });
+    const invoices = booking.type === 'match' ? booking.items.filter((i) => i.kind === 'sales_invoice').map((i) => i.id) : [];
+    // The booking is done, so an offer that cannot be made is no reason to report an error.
+    const confirmations = await offerPaymentConfirmations(ctx, invoices).catch(() => []);
+    return confirmations.length > 0 ? { ...booked, confirmations } : booked;
+  });
   if (r.ok) revalidatePath('/bank');
   // What is still owed to a person, shown on the processing page, changed.
   if (r.ok && booking.type === 'repay_advance') revalidatePath('/bank/verwerken');

@@ -3,10 +3,13 @@ import { Money } from '@/components/money';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { isReminder } from '@/core/invoice-email';
 import { formatDateNl, formatQuantity, signedAmount } from '@/core/sales-invoice';
+import { sendEmailPath } from '@/lib/email-paths';
 import { allLedgerAccounts } from '@/lib/lookups';
 import { sessionCan } from '@/lib/session';
 import type { Ctx } from '@/services/context';
+import { getInvoiceEmailOptions } from '@/services/invoice-emails';
 import { getJournalEntry } from '@/services/journal';
 import type { SalesInvoice } from '@/services/sales-invoices';
 import { ImportedBadge } from '@/components/imported-badge';
@@ -17,12 +20,14 @@ import { StatusBadge } from '../status-badge';
 import { TitleRow } from '../title-row';
 import { TotalRow, Totals } from '../totals';
 import { CreditButton } from './credit-button';
+import { EmailHistory } from './email-history';
 
 export async function FinalView({ ctx, invoice }: { ctx: Ctx; invoice: SalesInvoice }) {
-  const [entry, accounts, vatPeriod] = await Promise.all([
+  const [entry, accounts, vatPeriod, emails] = await Promise.all([
     invoice.journalEntryId ? getJournalEntry(ctx, invoice.journalEntryId) : Promise.resolve(null),
     allLedgerAccounts(ctx, true),
     getVatPeriod(ctx),
+    getInvoiceEmailOptions(ctx, invoice.id),
   ]);
   const withVat = vatPeriod !== 'none';
   const accountById = new Map(accounts.map((a) => [a.id, a]));
@@ -88,9 +93,14 @@ export async function FinalView({ ctx, invoice }: { ctx: Ctx; invoice: SalesInvo
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule pt-5">
         {!imported && <Button nativeButton={false} render={<a href={`/verkoop/${invoice.id}/pdf`} target="_blank" rel="noreferrer" />}>Pdf bekijken</Button>}
         {!imported && <Button variant="link" className="px-0" nativeButton={false} render={<a href={`/verkoop/${invoice.id}/pdf?download`} />}>Pdf downloaden</Button>}
+        {emails.kinds.includes(kind) && <Button variant="link" className="px-0" nativeButton={false} render={<Link href={sendEmailPath(invoice.id, kind)} />}>{kind === 'credit_note' ? 'Creditfactuur mailen' : 'Factuur mailen'}</Button>}
+        {emails.kinds.some(isReminder) && <Button variant="link" className="px-0" nativeButton={false} render={<Link href={sendEmailPath(invoice.id, 'reminder')} />}>Herinnering mailen</Button>}
+        {emails.kinds.includes('payment_confirmation') && <Button variant="link" className="px-0" nativeButton={false} render={<Link href={sendEmailPath(invoice.id, 'payment_confirmation')} />}>Betaalbevestiging mailen</Button>}
         {kind === 'invoice' && !imported && canCredit && <CreditButton invoiceId={invoice.id} />}
         <Button variant="link" className="px-0" nativeButton={false} render={<Link href="/verkoop" />}>Terug naar verkoop</Button>
       </div>
+
+      <EmailHistory emails={emails.history} />
 
       {entry && (
         <section className="mt-4 flex flex-col gap-2">

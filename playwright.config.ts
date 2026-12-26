@@ -7,6 +7,9 @@ const port = Number(process.env.E2E_PORT ?? 3200);
 const baseURL = `http://localhost:${port}`;
 /** The backup folder the e2e server reads; inside an ignored folder, so it never is the real one. */
 export const E2E_BACKUP_DIR = 'test-results/backups';
+/** The mail server that mailen.spec.ts starts on this computer. Every setting is given, so a real one in .env is never used. */
+export const E2E_MAIL_PORT = Number(process.env.E2E_MAIL_PORT ?? port + 5);
+const MAIL_ENV = { MAIL_TRANSPORT: 'smtp', MAIL_FROM: 'post@example.com', SMTP_HOST: '127.0.0.1', SMTP_PORT: String(E2E_MAIL_PORT), SMTP_SECURITY: 'none', SMTP_USER: '', SMTP_PASSWORD: '', SMTP_TLS_CA_FILE: '' };
 
 export default defineConfig({
   testDir: 'tests/e2e',
@@ -19,7 +22,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec next dev -p ${port}`,
     url: `${baseURL}/login`,
-    env: { NEXT_DIST_DIR: '.next-e2e', EXTRACTION_MOCK: '1', APP_URL: baseURL, BACKUP_DIR: E2E_BACKUP_DIR },
+    env: { NEXT_DIST_DIR: '.next-e2e', EXTRACTION_MOCK: '1', APP_URL: baseURL, BACKUP_DIR: E2E_BACKUP_DIR, ...MAIL_ENV },
     reuseExistingServer: false,
     timeout: 120_000,
   },

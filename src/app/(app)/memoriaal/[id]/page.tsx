@@ -1,9 +1,13 @@
 import type { Metadata } from 'next';
+import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/form-bits';
+import { Alert, AlertDescription } from '@/components/ui/alert';
+import { sendEmailPath } from '@/lib/email-paths';
 import { requireSessionCtx } from '@/lib/session';
 import { getContact } from '@/services/contacts';
 import { ServiceError } from '@/services/context';
+import { offerPaymentConfirmations } from '@/services/invoice-emails';
 import { getManualEntry } from '@/services/manual-entries';
 import { EntryForm } from '../entry-form';
 import { loadFormOptions } from '../form-data';
@@ -25,9 +29,19 @@ export default async function MemoriaalDetailPage({ params }: { params: Promise<
       options.people.push({ id: contactId, label: (await getContact(ctx, contactId)).companyName });
     }
   }
+  const paid = entry.status === 'posted' && !entry.reversalEntryId ? await offerPaymentConfirmations(ctx, entry.lines.flatMap((l) => l.salesInvoiceId ?? [])) : [];
   return (
     <div className="max-w-6xl">
       <PageHeader title={entry.status === 'posted' ? `Memoriaalboeking ${entry.entryNo ?? ''}` : 'Memoriaalboeking (concept)'} description={entry.description} />
+      {paid.length > 0 && (
+        <Alert className="mb-6" data-testid="confirmation-offer">
+          <AlertDescription>
+            {paid.map((i) => (
+              <p key={i.id}>Factuur {i.number} is betaald. <Link href={sendEmailPath(i.id, 'payment_confirmation')}>Betaalbevestiging mailen</Link></p>
+            ))}
+          </AlertDescription>
+        </Alert>
+      )}
       <EntryForm entry={entry} options={options} />
     </div>
   );

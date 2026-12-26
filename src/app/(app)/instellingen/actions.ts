@@ -28,6 +28,7 @@ export interface CompanyValues {
   phone: string;
   defaultPaymentTermDays: string;
   invoiceFooter: string;
+  sepaQrCode: boolean;
   bookkeepingStartDate: string;
   /** Only sent when the user changed it. */
   vatPeriod?: VatPeriod;
@@ -54,6 +55,7 @@ export async function saveCompany(values: CompanyValues): Promise<ActionResult> 
       phone: blank(values.phone),
       defaultPaymentTermDays: term,
       invoiceFooter: blank(values.invoiceFooter),
+      sepaQrCode: values.sepaQrCode,
       bookkeepingStartDate: blank(values.bookkeepingStartDate),
       ...(values.vatPeriod ? { vatPeriod: values.vatPeriod } : {}),
     });

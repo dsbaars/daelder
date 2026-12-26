@@ -592,6 +592,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
       phone: adm.phone,
       invoiceFooter: adm.invoiceFooter,
       logoDocumentId: adm.logoDocumentId,
+      sepaQrCode: adm.sepaQrCode,
     };
     const buyer: BuyerSnapshot = {
       companyName: contact.companyName,

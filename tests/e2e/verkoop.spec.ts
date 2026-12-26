@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { extractText } from 'unpdf';
 import { addVirtualAuthenticator, createUserWithAdministration, ownerQuery, registerAndSignIn } from './helpers';
 
 // From draft to final sales invoice through the UI: company data, contact, one line of 2 x EUR 100,00 at 21%,
@@ -23,6 +24,8 @@ async function journalSums(invoiceId: string): Promise<{ total: number; amounts:
   return { total: amounts.reduce((a, b) => a + b, 0), amounts };
 }
 
+const pdfText = async (bytes: Uint8Array) => (await extractText(new Uint8Array(bytes), { mergePages: true })).text.replace(/\s+/g, ' ');
+
 test('sales invoice from draft to final with journal entry, pdf and credit note', async ({ page }) => {
   const { administration, registrationPath } = createUserWithAdministration();
   await addVirtualAuthenticator(page);
@@ -35,8 +38,14 @@ test('sales invoice from draft to final with journal entry, pdf and credit note'
   await page.getByLabel('Plaats', { exact: true }).fill('Utrecht');
   await page.getByLabel('KVK-nummer').fill('12345678');
   await page.getByLabel('Btw-id').fill('NL123456789B01');
+  await page.getByLabel('IBAN', { exact: true }).fill('NL91 ABNA 0417 1643 00');
+  const sepaQrCode = page.getByLabel('SEPA QR-code op facturen');
+  await expect(sepaQrCode).not.toBeChecked();
+  await sepaQrCode.check();
   await page.getByRole('button', { name: 'Bedrijfsgegevens opslaan' }).click();
   await expect(page.getByTestId('form-success').first()).toHaveText('Bedrijfsgegevens opgeslagen.');
+  await page.reload();
+  await expect(sepaQrCode).toBeChecked();
 
   // Contact with address
   await page.goto('/contacten/nieuw');
@@ -91,6 +100,7 @@ test('sales invoice from draft to final with journal entry, pdf and credit note'
   expect(pdf.status()).toBe(200);
   expect(pdf.headers()['content-type']).toContain('application/pdf');
   expect((await pdf.body()).subarray(0, 4).toString('latin1')).toBe('%PDF');
+  expect(await pdfText(await pdf.body())).toContain('Scan met je bank-app');
 
   // Credit note
   await page.getByRole('button', { name: 'Creditfactuur maken' }).click();
@@ -107,6 +117,7 @@ test('sales invoice from draft to final with journal entry, pdf and credit note'
   expect(await journalLine(page, 'Debiteuren')).toEqual({ debit: '', credit: 'EUR 242,00' });
   expect(await journalLine(page, 'Omzet')).toEqual({ debit: 'EUR 200,00', credit: '' });
   expect(await journalLine(page, 'Te betalen btw')).toEqual({ debit: 'EUR 42,00', credit: '' });
+  expect(await pdfText(await (await page.request.get(`/verkoop/${creditId}/pdf`)).body())).not.toContain('Scan met je bank-app');
   const credit = await journalSums(creditId);
   expect(credit.total).toBe(0);
   expect(credit.amounts).toEqual([-24200, 4200, 20000]);

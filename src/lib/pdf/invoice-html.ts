@@ -1,5 +1,7 @@
+import { encode } from 'uqr';
 import { formatEuro } from '@/core/money';
 import { formatDateNl, formatQuantity, signedAmount } from '@/core/sales-invoice';
+import { SEPA_QR_MAX_VERSION, sepaQrPayload } from '@/core/sepa-qr';
 
 /** Everything printed on a sales invoice or credit note. Final invoices are rendered from their snapshot. */
 export interface InvoiceView {
@@ -35,6 +37,8 @@ export interface SellerSnapshot {
   phone: string | null;
   invoiceFooter: string | null;
   logoDocumentId: string | null;
+  /** The setting when the invoice became final (B152). Absent on older and imported invoices: they get no code. */
+  sepaQrCode?: boolean;
 }
 
 export interface BuyerSnapshot {
@@ -69,6 +73,21 @@ function address(p: { addressLine1: string | null; addressLine2: string | null; 
 
 const pct = (bps: number) => `${(bps / 100).toLocaleString('nl-NL', { maximumFractionDigits: 2 })}%`;
 
+/** The code for paying a final invoice by bank transfer, or null when it has none (B152). */
+export function invoiceQrPayload(v: Pick<InvoiceView, 'kind' | 'status' | 'number' | 'seller' | 'totalCents'>): string | null {
+  if (!v.seller.sepaQrCode || v.kind !== 'invoice' || v.status !== 'final' || !v.number) return null;
+  return sepaQrPayload({ name: v.seller.name, iban: v.seller.iban, amountCents: v.totalCents, invoiceNumber: v.number });
+}
+
+/** A QR code as inline SVG, one unit per module, with the quiet zone of four modules around it. */
+function qrSvg(text: string): string {
+  const { data, size } = encode(text, { ecc: 'M', maxVersion: SEPA_QR_MAX_VERSION, border: 4 });
+  // One shape per horizontal run: separate modules can show thin white lines in a PDF viewer.
+  // Every run ends inside the row, because the quiet zone is light.
+  const runs = data.flatMap((row, y) => row.flatMap((dark, x) => (dark && !row[x - 1] ? [`M${x} ${y}H${row.indexOf(false, x)}v1H${x}z`] : [])));
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${size} ${size}" role="img" aria-label="SEPA QR-code" shape-rendering="crispEdges"><path fill="#fff" d="M0 0h${size}v${size}H0z"/><path fill="#000" d="${runs.join('')}"/></svg>`;
+}
+
 /** A self-contained HTML page (no external resources) that Chromium prints to A4. */
 export function renderInvoiceHtml(v: InvoiceView): string {
   const withVat = !v.vat.withoutVat;
@@ -96,6 +115,7 @@ export function renderInvoiceHtml(v: InvoiceView): string {
     )
     .join('');
   const s = v.seller;
+  const qr = invoiceQrPayload(v);
   const b = v.buyer;
   return `<!doctype html>
 <html lang="nl"><head><meta charset="utf-8"><title>${esc(title)} ${esc(v.number ?? 'concept')}</title>
@@ -121,6 +141,9 @@ export function renderInvoiceHtml(v: InvoiceView): string {
   .note { margin-top: 8mm; padding: 3mm; border: 1px solid #ccc; }
   .draft { position: fixed; top: 40%; left: 10%; font-size: 72pt; color: rgba(200,0,0,.12); transform: rotate(-25deg); }
   footer { margin-top: 12mm; color: #555; font-size: 9pt; line-height: 1.5; }
+  footer.pay { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; break-inside: avoid; }
+  .qr { flex: none; width: 38mm; text-align: center; font-size: 8pt; line-height: 1.35; }
+  .qr svg { display: block; width: 38mm; height: 38mm; }
 </style></head>
 <body>
 ${v.status === 'draft' ? '<div class="draft">CONCEPT</div>' : ''}
@@ -152,9 +175,9 @@ ${v.vat.credited ? `<p>Creditering van factuur ${esc(v.vat.credited.number)} van
 </table>
 ${notes.length ? `<div class="note">${notes.map((n) => `<strong>${esc(n)}</strong>`).join('<br>')}<br>Btw-id afnemer: ${esc(b.vatId)}<br>Btw-id leverancier: ${esc(s.vatId)}</div>` : ''}
 ${v.notes ? `<p>${esc(v.notes).replace(/\n/g, '<br>')}</p>` : ''}
-<footer>
+<footer${qr ? ' class="pay"><div>' : '>'}
   ${v.kind === 'invoice' && v.dueDate ? `Graag betaling van ${money(v.totalCents)} voor ${esc(formatDateNl(v.dueDate))}${s.iban ? ` op ${esc(s.iban)} t.n.v. ${esc(s.name)}` : ''}, onder vermelding van ${esc(v.number ?? 'het factuurnummer')}.<br>` : ''}
   ${s.invoiceFooter ? esc(s.invoiceFooter).replace(/\n/g, '<br>') : ''}
-</footer>
+${qr ? `</div><div class="qr">${qrSvg(qr)}Scan met je bank-app, als je bank dit ondersteunt</div>` : ''}</footer>
 </body></html>`;
 }

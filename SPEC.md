@@ -34,7 +34,8 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 0. Eerste keer inloggen: rechtsvorm (eenmanszaak, vof of maatschap, bv, ook als holding, of
    stichting of vereniging), bij een vof of maatschap de vennoten met hun winstpercentage, bedrijfsgegevens en de start van de boekhouding. Eenmalig, niet via MCP.
 1. Instellingen: bedrijfsgegevens (naam, adres, KVK, btw-id, IBAN), logo,
-   factuurnummerformaat, btw-tijdvak (kwartaal of geen btw-aangifte), KOR aan/uit.
+   factuurnummerformaat, btw-tijdvak (kwartaal of geen btw-aangifte), KOR aan/uit,
+   SEPA QR-code op facturen aan/uit.
    Bij een vof of maatschap ook de vennoten (twee tot negen) en hun percentages; alleen de eigenaar.
 2. Grootboekschema: standaard schema per rechtsvorm (eenmanszaak, vof of maatschap, bv, en
    stichting of vereniging) als seed:
@@ -51,7 +52,8 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
    (1a, 1b, 1e, 2a, 3b, 4a, 4b, 5b).
 4. Contacten (klanten en leveranciers) en producten/diensten.
 5. Verkoopfacturen: concept > definitief > betaald. Nummer pas bij definitief maken,
-   doorlopend zonder gaten. Voldoet aan de Nederlandse factuureisen. Pdf-generatie.
+   doorlopend zonder gaten. Voldoet aan de Nederlandse factuureisen. Pdf-generatie,
+   naar keuze met een SEPA QR-code (B152).
    Creditfacturen.
 6. Inkoop: upload van pdf of foto (ook via telefooncamera). Extractie van
    leverancier, datum, totaal, btw-bedrag en -tarief, omschrijving via de Claude API

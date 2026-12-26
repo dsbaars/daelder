@@ -233,7 +233,7 @@ Teken in het journaal: positief is debet, negatief is credit.
 **administrations**: `name`, `legal_name`, `address_line1`, `address_line2`,
 `postal_code`, `city`, `country_code`, `kvk_number`, `vat_id`, `iban`, `email`,
 `phone`, `logo_document_id`, `invoice_number_format` (standaard `{jjjj}-{nnnn}`),
-`default_payment_term_days` (14), `invoice_footer`, `vat_period` (check: `quarter`),
+`default_payment_term_days` (14), `invoice_footer`, `sepa_qr_code` (`false`, B152), `vat_period` (check: `quarter`),
 `kor_enabled` (check: `false`), `bookkeeping_start_date`, `legal_form` (check: `sole_proprietorship`, B70),
 `onboarded_at` (leeg: de eigenaar ziet eerst de onboarding).
 
@@ -1223,6 +1223,9 @@ Geen fase uit het oorspronkelijke plan. De repository is klaargemaakt om openbaa
 - Naam gewijzigd van Frugalbird naar Daelder (24-12-2026, B72): app, commando, image, installatiescript en documentatie. Wat in
   bestaande databases, volumes en backups zit, houdt de oude naam. Het image verschijnt onder beide namen en het commando
   `frugalbird` blijft werken, zodat een installatie van v0.1.0 gewoon bijwerkt.
+- SEPA QR-code op verkoopfacturen (26-12-2026, B152, migratie 0022): een instelling, standaard uit. `src/core/sepa-qr.ts` maakt de
+  tekst van de code en `uqr` tekent hem als SVG in de pdf. Het is een instelling en dus geen MCP-tool; `get_administration` geeft
+  hem wel terug.
 
 ### Fase 8 t/m 15: internet, rechtsvormen en boekhouder
 

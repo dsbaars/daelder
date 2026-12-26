@@ -3,6 +3,7 @@
 import { useState, useTransition } from 'react';
 import { Field, FormError, FormSuccess } from '@/components/form-bits';
 import { Button } from '@/components/ui/button';
+import { Choice } from '@/components/ui/choice';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
@@ -28,6 +29,7 @@ export function CompanyForm({ administration: a, vatPeriodFixed }: { administrat
     phone: a.phone ?? '',
     defaultPaymentTermDays: String(a.defaultPaymentTermDays),
     invoiceFooter: a.invoiceFooter ?? '',
+    sepaQrCode: a.sepaQrCode,
     bookkeepingStartDate: a.bookkeepingStartDate ?? '',
   });
   const [vatPeriod, setVatPeriod] = useState<VatPeriod>(a.vatPeriod);
@@ -79,6 +81,14 @@ export function CompanyForm({ administration: a, vatPeriodFixed }: { administrat
             </NativeSelect>
           </Field>
           <Field label="Factuurvoettekst" htmlFor="invoiceFooter" className="@lg:col-span-2"><Textarea id="invoiceFooter" value={v.invoiceFooter} onChange={set('invoiceFooter')} /></Field>
+          <div className="flex flex-col gap-1.5 @lg:col-span-2">
+            <label className="flex min-h-10 items-center gap-2 text-sm" htmlFor="sepaQrCode">
+              <Choice id="sepaQrCode" type="checkbox" className="size-4 accent-primary" aria-describedby="sepaQrCode-hint" checked={v.sepaQrCode} onChange={(e) => setV((p) => ({ ...p, sepaQrCode: e.target.checked }))} /> SEPA QR-code op facturen
+            </label>
+            <p id="sepaQrCode-hint" className="text-xs text-muted-foreground">
+              Klanten scannen de code met hun bank-app en hoeven het IBAN, het bedrag en het factuurnummer niet over te typen. Niet elke bank-app ondersteunt dit. Geldt voor facturen die je vanaf nu definitief maakt. Er komt geen code als het IBAN ontbreekt of van buiten de EER is, of als de bedrijfsnaam langer is dan 70 tekens.
+            </p>
+          </div>
           <div className="flex flex-col gap-3 @lg:col-span-2">
             <FormError error={error} details={details} />
             <FormSuccess message={saved} />

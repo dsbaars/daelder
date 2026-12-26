@@ -17,6 +17,7 @@ export function ReadOnlySettings({ administration: a, hasLogo, nextNumber }: { a
     ['Betaaltermijn', `${a.defaultPaymentTermDays} dagen`],
     ['Btw-aangifte', a.vatPeriod === 'quarter' ? 'Per kwartaal' : 'Geen btw-aangifte'],
     ['Factuurvoettekst', a.invoiceFooter],
+    ['SEPA QR-code op facturen', a.sepaQrCode ? 'Aan' : 'Uit'],
     ['Volgend factuurnummer', nextNumber],
     ['Logo', hasLogo ? 'Ingesteld' : 'Niet ingesteld'],
   ];

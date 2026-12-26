@@ -43,6 +43,7 @@ test('an owner invites a bookkeeper, who closes a VAT quarter, and sees that the
 
   await bookkeeper.goto('/instellingen');
   await expect(bookkeeper.getByTestId('company-facts')).toContainText(administration);
+  await expect(bookkeeper.getByTestId('company-facts')).toContainText('SEPA QR-code op facturenUit');
   await expect(bookkeeper.getByRole('button', { name: /opslaan|uploaden/i })).toHaveCount(0);
   await expect(bookkeeper.getByRole('button', { name: 'Mensen met toegang' })).toHaveCount(0);
   await expect(bookkeeper.getByRole('button', { name: 'Grootboekschema' })).toBeVisible();

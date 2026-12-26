@@ -2,6 +2,7 @@
 
 import { revalidatePath } from 'next/cache';
 import { type ActionResult, runAction } from '@/lib/action';
+import { SEPA_QR_DEFAULT_TEXT } from '@/core/sepa-qr';
 import type { VatPeriod } from '@/core/vat-period';
 import { validatePartners } from '@/core/partners';
 import { partnersFromRows } from '@/lib/partner-input';
@@ -29,6 +30,8 @@ export interface CompanyValues {
   defaultPaymentTermDays: string;
   invoiceFooter: string;
   sepaQrCode: boolean;
+  /** Empty: no text below the code. */
+  sepaQrText: string;
   bookkeepingStartDate: string;
   /** Only sent when the user changed it. */
   vatPeriod?: VatPeriod;
@@ -56,6 +59,8 @@ export async function saveCompany(values: CompanyValues): Promise<ActionResult> 
       defaultPaymentTermDays: term,
       invoiceFooter: blank(values.invoiceFooter),
       sepaQrCode: values.sepaQrCode,
+      // Null follows the standard text, also when a later version changes it.
+      sepaQrText: values.sepaQrText.trim() === SEPA_QR_DEFAULT_TEXT ? null : values.sepaQrText,
       bookkeepingStartDate: blank(values.bookkeepingStartDate),
       ...(values.vatPeriod ? { vatPeriod: values.vatPeriod } : {}),
     });

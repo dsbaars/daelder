@@ -2,6 +2,7 @@ import { eq, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { legalFormProfile } from '@/core/legal-form-profiles';
 import { SUPPORTED_LEGAL_FORMS } from '@/core/legal-forms';
+import { SEPA_QR_MAX_TEXT } from '@/core/sepa-qr';
 import { VAT_PERIODS } from '@/core/vat-period';
 import { administrations } from '@/db/schema/public';
 import { withUser } from '@/db/tenant';
@@ -31,6 +32,8 @@ export const administrationSchema = z.object({
   invoiceFooter: z.string().nullable(),
   /** Whether invoices made final from now on get a SEPA QR code (B152). */
   sepaQrCode: z.boolean(),
+  /** The text below the code. Null: the standard text. Empty: no text. */
+  sepaQrText: z.string().nullable(),
   /** `none`: no VAT returns, so no VAT in the books (B82). */
   vatPeriod: z.enum(VAT_PERIODS),
   korEnabled: z.boolean(),
@@ -57,6 +60,7 @@ const columns = {
   defaultPaymentTermDays: administrations.defaultPaymentTermDays,
   invoiceFooter: administrations.invoiceFooter,
   sepaQrCode: administrations.sepaQrCode,
+  sepaQrText: administrations.sepaQrText,
   vatPeriod: administrations.vatPeriod,
   korEnabled: administrations.korEnabled,
   bookkeepingStartDate: administrations.bookkeepingStartDate,
@@ -90,6 +94,7 @@ export const updateAdministrationInput = z
     defaultPaymentTermDays: z.number().int().min(0).max(365).optional(),
     invoiceFooter: optionalText(1000),
     sepaQrCode: z.boolean().optional(),
+    sepaQrText: optionalText(SEPA_QR_MAX_TEXT),
     bookkeepingStartDate: z.iso.date().nullable().optional(),
     /** Whether VAT returns are filed; fixed after the first booking (B82). */
     vatPeriod: z.enum(VAT_PERIODS).optional(),

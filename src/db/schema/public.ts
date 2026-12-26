@@ -54,6 +54,8 @@ export const administrations = pgTable(
     invoiceFooter: text('invoice_footer'),
     /** Print a SEPA QR code on new sales invoices (B152). */
     sepaQrCode: boolean('sepa_qr_code').notNull().default(false),
+    /** Below the code. Null: the standard text. Empty: no text. */
+    sepaQrText: text('sepa_qr_text'),
     vatPeriod: text('vat_period').$type<VatPeriod>().notNull().default('quarter'),
     korEnabled: boolean('kor_enabled').notNull().default(false),
     bookkeepingStartDate: date('bookkeeping_start_date'),

@@ -14,6 +14,7 @@ import {
   validateNumberFormat,
 } from '@/core/sales-invoice';
 import { directReceiptMessage, directReceiptWindow, findDirectReceipt } from '@/core/purchase-duplicates';
+import { SEPA_QR_DEFAULT_TEXT } from '@/core/sepa-qr';
 import { type VatCodeDef, vatCodeMap } from '@/core/vat';
 import { today } from '@/core/today';
 import { insertJournalEntry, nextNumber } from '@/db/journal-store';
@@ -593,6 +594,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
       invoiceFooter: adm.invoiceFooter,
       logoDocumentId: adm.logoDocumentId,
       sepaQrCode: adm.sepaQrCode,
+      sepaQrText: adm.sepaQrText ?? SEPA_QR_DEFAULT_TEXT,
     };
     const buyer: BuyerSnapshot = {
       companyName: contact.companyName,

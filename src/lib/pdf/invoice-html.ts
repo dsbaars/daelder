@@ -39,6 +39,8 @@ export interface SellerSnapshot {
   logoDocumentId: string | null;
   /** The setting when the invoice became final (B152). Absent on older and imported invoices: they get no code. */
   sepaQrCode?: boolean;
+  /** The text below the code; empty for none. */
+  sepaQrText?: string;
 }
 
 export interface BuyerSnapshot {
@@ -142,7 +144,7 @@ export function renderInvoiceHtml(v: InvoiceView): string {
   .draft { position: fixed; top: 40%; left: 10%; font-size: 72pt; color: rgba(200,0,0,.12); transform: rotate(-25deg); }
   footer { margin-top: 12mm; color: #555; font-size: 9pt; line-height: 1.5; }
   footer.pay { display: flex; justify-content: space-between; align-items: flex-start; gap: 8mm; break-inside: avoid; }
-  .qr { flex: none; width: 38mm; text-align: center; font-size: 8pt; line-height: 1.35; }
+  .qr { flex: none; width: 38mm; text-align: center; font-size: 8pt; line-height: 1.35; overflow-wrap: anywhere; }
   .qr svg { display: block; width: 38mm; height: 38mm; }
 </style></head>
 <body>
@@ -178,6 +180,6 @@ ${v.notes ? `<p>${esc(v.notes).replace(/\n/g, '<br>')}</p>` : ''}
 <footer${qr ? ' class="pay"><div>' : '>'}
   ${v.kind === 'invoice' && v.dueDate ? `Graag betaling van ${money(v.totalCents)} voor ${esc(formatDateNl(v.dueDate))}${s.iban ? ` op ${esc(s.iban)} t.n.v. ${esc(s.name)}` : ''}, onder vermelding van ${esc(v.number ?? 'het factuurnummer')}.<br>` : ''}
   ${s.invoiceFooter ? esc(s.invoiceFooter).replace(/\n/g, '<br>') : ''}
-${qr ? `</div><div class="qr">${qrSvg(qr)}Scan met je bank-app, als je bank dit ondersteunt</div>` : ''}</footer>
+${qr ? `</div><div class="qr">${qrSvg(qr)}${esc(s.sepaQrText)}</div>` : ''}</footer>
 </body></html>`;
 }

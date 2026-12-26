@@ -1,3 +1,4 @@
+import { SEPA_QR_DEFAULT_TEXT } from '@/core/sepa-qr';
 import type { Administration } from '@/services/administration';
 import type { Partner } from '@/services/partners';
 import { SettingsSection } from './section';
@@ -18,6 +19,7 @@ export function ReadOnlySettings({ administration: a, hasLogo, nextNumber }: { a
     ['Btw-aangifte', a.vatPeriod === 'quarter' ? 'Per kwartaal' : 'Geen btw-aangifte'],
     ['Factuurvoettekst', a.invoiceFooter],
     ['SEPA QR-code op facturen', a.sepaQrCode ? 'Aan' : 'Uit'],
+    ...(a.sepaQrCode ? [['Tekst bij de QR-code', (a.sepaQrText ?? SEPA_QR_DEFAULT_TEXT) || 'Geen tekst'] as [string, string]] : []),
     ['Volgend factuurnummer', nextNumber],
     ['Logo', hasLogo ? 'Ingesteld' : 'Niet ingesteld'],
   ];

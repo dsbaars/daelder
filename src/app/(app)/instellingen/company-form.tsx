@@ -7,6 +7,7 @@ import { Choice } from '@/components/ui/choice';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Textarea } from '@/components/ui/textarea';
+import { SEPA_QR_DEFAULT_TEXT, SEPA_QR_MAX_TEXT } from '@/core/sepa-qr';
 import type { VatPeriod } from '@/core/vat-period';
 import type { ErrorDetail } from '@/lib/action';
 import type { Administration } from '@/services/administration';
@@ -30,6 +31,7 @@ export function CompanyForm({ administration: a, vatPeriodFixed }: { administrat
     defaultPaymentTermDays: String(a.defaultPaymentTermDays),
     invoiceFooter: a.invoiceFooter ?? '',
     sepaQrCode: a.sepaQrCode,
+    sepaQrText: a.sepaQrText ?? SEPA_QR_DEFAULT_TEXT,
     bookkeepingStartDate: a.bookkeepingStartDate ?? '',
   });
   const [vatPeriod, setVatPeriod] = useState<VatPeriod>(a.vatPeriod);
@@ -89,6 +91,11 @@ export function CompanyForm({ administration: a, vatPeriodFixed }: { administrat
               Klanten scannen de code met hun bank-app en hoeven het IBAN, het bedrag en het factuurnummer niet over te typen. Niet elke bank-app ondersteunt dit. Geldt voor facturen die je vanaf nu definitief maakt. Er komt geen code als het IBAN ontbreekt of van buiten de EER is, of als de bedrijfsnaam langer is dan 70 tekens.
             </p>
           </div>
+          {v.sepaQrCode && (
+            <Field label="Tekst bij de QR-code" htmlFor="sepaQrText" hint={`Staat onder de code, hoogstens ${SEPA_QR_MAX_TEXT} tekens. Leeg: alleen de code, zonder tekst.`} className="@lg:col-span-2">
+              <Input id="sepaQrText" value={v.sepaQrText} onChange={set('sepaQrText')} maxLength={SEPA_QR_MAX_TEXT} />
+            </Field>
+          )}
           <div className="flex flex-col gap-3 @lg:col-span-2">
             <FormError error={error} details={details} />
             <FormSuccess message={saved} />

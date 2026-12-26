@@ -5,6 +5,10 @@ import { isValidIban } from './xaf';
 export const SEPA_QR_MAX_VERSION = 13;
 export const SEPA_QR_MAX_BYTES = 331;
 
+/** Printed below the code, unless the user wrote another text or none. */
+export const SEPA_QR_DEFAULT_TEXT = 'Scan met je bank-app, als je bank dit ondersteunt';
+export const SEPA_QR_MAX_TEXT = 100;
+
 const MAX_NAME = 70;
 const MAX_REMITTANCE = 140;
 const MAX_CENTS = 99_999_999_999;

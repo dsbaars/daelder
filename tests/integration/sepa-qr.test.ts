@@ -1,5 +1,6 @@
 import { extractText } from 'unpdf';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { SEPA_QR_DEFAULT_TEXT } from '../../src/core/sepa-qr';
 import { type InvoiceView, type SellerSnapshot, invoiceQrPayload, renderInvoiceHtml } from '../../src/lib/pdf/invoice-html';
 import { closePdfBrowser } from '../../src/lib/pdf/render';
 import { getAdministration, updateAdministration } from '../../src/services/administration';
@@ -9,7 +10,7 @@ import { completeSeller, draft, dutchCustomer, finalInvoice } from '../helpers/s
 
 // B152: the setting, its value in the snapshot, and which invoices get a code. The text of the code is tested in src/core.
 
-const LINE = 'Scan met je bank-app, als je bank dit ondersteunt';
+const LINE = SEPA_QR_DEFAULT_TEXT;
 
 afterAll(async () => {
   await closePdfBrowser();
@@ -63,6 +64,29 @@ describe('SEPA QR code on invoices', () => {
     expect(await pdfText(withoutCode.id)).not.toContain(LINE);
   });
 
+  it('prints the own text of the moment the invoice became final, or none at all', async () => {
+    await updateAdministration(T.ctx, { sepaQrCode: true, sepaQrText: '  Betaal met je bank-app  ' });
+    const own = await finalInvoice(T.ctx, customer);
+    await updateAdministration(T.ctx, { sepaQrText: '' });
+    const none = await finalInvoice(T.ctx, customer);
+    await updateAdministration(T.ctx, { sepaQrText: null });
+    const standard = await finalInvoice(T.ctx, customer);
+    expect((await snapshot(own.id)).sepaQrText).toBe('Betaal met je bank-app');
+    expect((await snapshot(none.id)).sepaQrText).toBe('');
+    expect((await snapshot(standard.id)).sepaQrText).toBe(LINE);
+    const ownText = await pdfText(own.id);
+    expect(ownText).toContain('Betaal met je bank-app');
+    expect(ownText).not.toContain(LINE);
+    expect(await pdfText(none.id)).not.toContain('bank-app');
+    expect(await pdfText(standard.id)).toContain(LINE);
+  });
+
+  it('refuses a text of more than 100 characters', async () => {
+    await expect(updateAdministration(T.ctx, { sepaQrText: 'a'.repeat(101) })).rejects.toThrow();
+    expect((await updateAdministration(T.ctx, { sepaQrText: 'a'.repeat(100) })).sepaQrText).toHaveLength(100);
+    await updateAdministration(T.ctx, { sepaQrText: null });
+  });
+
   it('never stops an invoice: without a possible code it is made final and printed without one', async () => {
     await setting(true);
     const refused = [{ legalName: 'Naam '.repeat(15).trim() }, { iban: null }, { iban: 'GB29NWBK60161331926819' }];
@@ -88,7 +112,7 @@ describe('the code in the HTML', () => {
     dueDate: '2026-06-29',
     reference: null,
     notes: null,
-    seller: { name: 'Voorbeeld Studio', addressLine1: null, addressLine2: null, postalCode: null, city: null, countryCode: 'NL', kvkNumber: '12345678', vatId: null, iban: 'NL91ABNA0417164300', email: null, phone: null, invoiceFooter: null, logoDocumentId: null, sepaQrCode: true },
+    seller: { name: 'Voorbeeld Studio', addressLine1: null, addressLine2: null, postalCode: null, city: null, countryCode: 'NL', kvkNumber: '12345678', vatId: null, iban: 'NL91ABNA0417164300', email: null, phone: null, invoiceFooter: null, logoDocumentId: null, sepaQrCode: true, sepaQrText: LINE },
     buyer: { companyName: 'Klant BV', attention: null, addressLine1: null, addressLine2: null, postalCode: null, city: null, countryCode: 'NL', vatId: null, kvkNumber: null },
     lines: [],
     vat: { perCode: [], credited: null },
@@ -100,6 +124,13 @@ describe('the code in the HTML', () => {
   it('repeats what is on the invoice', () => {
     expect(invoiceQrPayload(view)).toBe('BCD\n002\n1\nSCT\n\nVoorbeeld Studio\nNL91ABNA0417164300\nEUR242.00\n\n\n2026-0001');
     expect(renderInvoiceHtml(view)).toContain('<svg');
+  });
+
+  it('has its text below it, escaped, or only the code when the text is empty', () => {
+    const html = (sepaQrText: string) => renderInvoiceHtml({ ...view, seller: { ...view.seller, sepaQrText } });
+    expect(html(LINE)).toContain(`</svg>${LINE}</div>`);
+    expect(html('Scan <b> & betaal')).toContain('</svg>Scan &lt;b&gt; &amp; betaal</div>');
+    expect(html('')).toContain('</svg></div>');
   });
 
   it('is absent on a snapshot from before the setting, a draft, a credit note and an amount that cannot be paid', () => {

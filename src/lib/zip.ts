@@ -96,7 +96,7 @@ export interface ZipLimits {
   maxFiles: number;
   /** Unpacked size of one file. */
   maxFileBytes: number;
-  /** Unpacked size of everything that is read together. */
+  /** Unpacked size of everything that is read together, also from other archives with the same `unpacked`. */
   maxTotalBytes: number;
   /** Unpacked against packed size, for files of more than 1 MB. */
   maxRatio: number;
@@ -134,8 +134,9 @@ function safeName(raw: Buffer, utf8: boolean): string {
  * Opens a zip that somebody uploaded, without trusting anything it says about itself. The structure is checked first:
  * no encryption, no zip64, no parts, every file inside the archive and none over another. Nothing is unpacked until
  * `read`, which stops at the limits on the real size, whatever size the archive gives. Folders are left out.
+ * `unpacked` counts what was read; give several archives the same one to share the limit.
  */
-export function openZip(bytes: Uint8Array, limits: ZipLimits): ZipFile[] {
+export function openZip(bytes: Uint8Array, limits: ZipLimits, unpacked = { bytes: 0 }): ZipFile[] {
   const buf = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   if (buf.length < 22) throw new ZipError('Dit is geen geldig zipbestand.');
   const end = endRecord(buf);
@@ -150,7 +151,6 @@ export function openZip(bytes: Uint8Array, limits: ZipLimits): ZipFile[] {
   const damaged = () => new ZipError('Het zipbestand is beschadigd.');
   const ranges: { from: number; to: number }[] = [];
   const files: ZipFile[] = [];
-  let total = 0;
   let p = start;
   for (let i = 0; i < count; i++) {
     if (p + 46 > end || buf.readUInt32LE(p) !== 0x02014b50) throw damaged();
@@ -175,7 +175,7 @@ export function openZip(bytes: Uint8Array, limits: ZipLimits): ZipFile[] {
     const read = async (): Promise<Uint8Array> => {
       if ((flags & 0x0001) !== 0) throw new ZipError('Een bestand met een wachtwoord wordt niet gelezen.');
       if (method !== 0 && method !== 8) throw new ZipError('Dit bestand is ingepakt op een manier die niet wordt gelezen.');
-      const allowed = Math.min(limits.maxFileBytes, limits.maxTotalBytes - total, packed > 0 ? Math.max(RATIO_FROM_BYTES, packed * limits.maxRatio) : 0);
+      const allowed = Math.min(limits.maxFileBytes, limits.maxTotalBytes - unpacked.bytes, packed > 0 ? Math.max(RATIO_FROM_BYTES, packed * limits.maxRatio) : 0);
       if (declared > allowed) throw new ZipError('Het uitgepakte bestand is te groot.');
       const body = buf.subarray(from, from + packed);
       let data: Buffer;
@@ -189,7 +189,7 @@ export function openZip(bytes: Uint8Array, limits: ZipLimits): ZipFile[] {
         }
       }
       if (data.length !== declared || crc32(data) >>> 0 !== crc) throw damaged();
-      total += data.length;
+      unpacked.bytes += data.length;
       return new Uint8Array(data);
     };
     files.push({ name, read });

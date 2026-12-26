@@ -1,5 +1,5 @@
 import { type AccountType, type SystemRole } from './ledger-chart';
-import { type Cents, sumCents } from './money';
+import { type Cents, divRoundHalfAwayFromZero, sumCents } from './money';
 import { formatInvoiceNumber, validateNumberFormat } from './sales-invoice';
 import { VAT_ACCOUNT_ROLES } from './vat-period';
 
@@ -33,6 +33,15 @@ export interface OpeningItem {
   totalCents: Cents;
   /** What is still to be received or paid; positive. */
   openCents: Cents;
+}
+
+/**
+ * The VAT in what is still open of an invoice: pro rata, because a payment is not split over VAT rates. An estimate for
+ * the warning about the cash accounting scheme, never booked.
+ */
+export function openVatCents(i: { vatCents: Cents; totalCents: Cents; openCents: Cents }): Cents {
+  if (i.totalCents <= 0) return 0;
+  return Number(divRoundHalfAwayFromZero(BigInt(i.vatCents) * BigInt(i.openCents), BigInt(i.totalCents)));
 }
 
 export interface OpeningLine extends OpeningAmount {

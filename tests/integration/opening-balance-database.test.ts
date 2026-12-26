@@ -2,7 +2,9 @@ import '../helpers/storage';
 import type pg from 'pg';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { updateAdministration } from '../../src/services/administration';
+import { closeFiscalYear, closeVatQuarter } from '../../src/services/closing';
 import { uploadLedgerFile } from '../../src/services/ledger-import';
+import { today } from '../../src/core/today';
 import { accountId, asOwner, createTenant, inAppTransaction } from '../helpers/db';
 import { XAF_40, importAuditfile } from '../helpers/ledger-import';
 import { openPurchase, openSale, startWith, uploadUbl } from '../helpers/opening-balance';
@@ -156,6 +158,39 @@ describe('a start that is not right does not commit', () => {
   });
 });
 
+describe('a start on a day that cannot take it', () => {
+  // The same statements in every year, so that only the year is wrong.
+  const startIn = (t: Tenant, year: number) => inAppTransaction(ctxOf(t), async (c) => {
+    const li = await c.query<{ id: string }>(
+      `insert into ledger_imports (administration_id, document_id, format, fiscal_year, period_start, period_end, account_mapping, vat_code_mapping, entry_count, created_via)
+       values ($1, null, 'opening_balance', $2, make_date($2, 1, 1), make_date($2, 12, 31), '{}', '{}', 0, 'ui') returning id`, [t.administrationId, year - 1]);
+    const e = await c.query<{ id: string }>(
+      `insert into journal_entries (administration_id, entry_no, date, vat_date, description, source_type, ledger_import_id, created_via) values ($1, 777, make_date($2, 1, 1), make_date($2, 1, 1), 'Beginbalans', 'opening_balance', $3, 'ui') returning id`,
+      [t.administrationId, year, li.rows[0]!.id]);
+    await c.query('insert into journal_lines (administration_id, entry_id, line_no, ledger_account_id, amount_cents) values ($1, $2, 1, $3, 100), ($1, $2, 2, $4, -100)', [t.administrationId, e.rows[0]!.id, await accountId(t.administrationId, '1000'), await accountId(t.administrationId, '0500')]);
+    await c.query('set constraints all immediate');
+    await c.query('rollback');
+    await c.query('begin');
+  });
+
+  it('a closed year, or a year before it', async () => {
+    const t = await createTenant('Start in gesloten jaar');
+    await updateAdministration(t.ctx, { bookkeepingStartDate: '2025-01-01' });
+    expect(await startIn(t, 2025)).toBeUndefined();
+    for (const quarter of [1, 2, 3, 4]) await closeVatQuarter(t.ctx, { year: 2025, quarter });
+    await closeFiscalYear(t.ctx, { year: 2025 });
+    expect((await startIn(t, 2025))?.message).toMatch(/Period of 2025-01-01 is closed/);
+    expect((await startIn(t, 2024))?.message).toMatch(/lies before a closed fiscal year/);
+  });
+
+  it('a year that has not begun', async () => {
+    const t = await createTenant('Start in de toekomst');
+    const next = Number(today().slice(0, 4)) + 1;
+    expect(await startIn(t, next - 1)).toBeUndefined();
+    for (const year of [next, 2101]) expect((await startIn(t, year))?.message).toMatch(new RegExp(`Opening balance refused: ${year - 1} is not over`));
+  });
+});
+
 describe('a start that was made', () => {
   let S: Tenant;
   let importId: string;
@@ -201,7 +236,7 @@ describe('a start that was made', () => {
     ['a later purchase of the start', /import/i, (c) => bill(c, importId)],
     ['a booking in the year before', /before the opening balance/, (c) => entry(c, null, BALANCE, { date: '2024-12-31', source: 'manual' })],
     ['a booking years before', /before the opening balance/, (c) => entry(c, null, BALANCE, { date: '2020-05-01', source: 'manual' })],
-    ['a VAT date before the start', /before the opening balance/, (c) => entry(c, null, BALANCE, { vatDate: '2024-12-31', source: 'manual' })],
+    ['a VAT date before the start', /VAT date 2024-12-31 lies before the opening balance/, (c) => entry(c, null, BALANCE, { vatDate: '2024-12-31', source: 'manual' })],
     ['a year close of the year before', /before the opening balance|closing/i, (c) => entry(c, null, BALANCE, { date: '2024-12-31', source: 'year_close' })],
     ...(['opening_balance', 'manual'] as const).map((source): [string, RegExp, (c: pg.Client) => Promise<unknown>] => [`a reversal of the opening entry as ${source}`, /source_ref_check|An opening balance cannot be reversed/, async (c) => {
       const id = (await c.query<{ id: string }>(`insert into journal_entries (administration_id, entry_no, date, vat_date, description, source_type, reverses_entry_id, created_via) values ($1, 9999, '2025-02-01', '2025-02-01', 'x', $3, $2, 'ui') returning id`, [S.administrationId, entryId, source])).rows[0]!.id;

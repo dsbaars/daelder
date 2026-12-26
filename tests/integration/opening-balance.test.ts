@@ -109,7 +109,8 @@ describe('start with an opening balance and open invoices', () => {
       ['F2024-0041', 'Klant Zonnebloem B.V.', 'klant zonnebloem bv', 70200, '2024-12-24'],
       ['F2024-0042', 'Blue Lake Inc.', null, 50000, '2025-01-19'],
     ]);
-    expect(p.warnings.join(' ')).toMatch(/EUR 333,00 btw.*kasstelsel/);
+    // 210 + 0 + 123 x 702 / 823 (104,92): only the VAT in what is still open.
+    expect(p.warnings.join(' ')).toMatch(/ongeveer EUR 314,92 btw.*kasstelsel/);
     expect(p.warnings.join(' ')).toMatch(/EUR 250,00 op Debiteuren/);
     expect((await listSalesInvoices(T.ctx)).items).toEqual([]);
   });

@@ -3,7 +3,7 @@ import { and, eq, inArray, lt, ne, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { FIRST_ENTRY_YEAR } from '@/core/journal';
 import { MoneyError, assertCents, formatEuro, sumCents } from '@/core/money';
-import { type OpeningAccount, OpeningBalanceError, type OpeningCheck, type OpeningItem, buildOpeningLines, checkOpening, openingAccountRefusal } from '@/core/opening-balance';
+import { type OpeningAccount, OpeningBalanceError, type OpeningCheck, type OpeningItem, buildOpeningLines, checkOpening, openVatCents, openingAccountRefusal } from '@/core/opening-balance';
 import { addDays, formatDateNl } from '@/core/sales-invoice';
 import { type UblDocument, type UblParty, UblError, companyMatch, parseUbl, suggestSalesVatCode, vatCodeRefusal } from '@/core/ubl';
 import { belongsInVatReturn } from '@/core/vat-period';
@@ -35,7 +35,9 @@ import { loadVatPeriod } from './vat-period';
 export const MAX_UBL_UPLOAD_BYTES = 20 * 1024 * 1024;
 export const MAX_UBL_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_UBL_FILES = 250;
+/** For everything in one upload together. */
 const MAX_UNPACKED_BYTES = 100 * 1024 * 1024;
+const MAX_ZIPPED_FILES = 2000;
 /** Per side, for one start. */
 export const MAX_OPENING_DOCUMENTS = 500;
 
@@ -198,7 +200,9 @@ const row = (filename: string, status: UploadedInvoice['status'], message: strin
 function sourcesOf(files: { filename: string; bytes: Uint8Array }[]): { sources: Source[]; rest: UploadedInvoice[] } {
   const sources: Source[] = [];
   const rest: UploadedInvoice[] = [];
-  const limits = { maxFiles: 2000, maxFileBytes: MAX_UBL_FILE_BYTES, maxTotalBytes: MAX_UNPACKED_BYTES, maxRatio: 100 };
+  const limits = { maxFiles: MAX_ZIPPED_FILES, maxFileBytes: MAX_UBL_FILE_BYTES, maxTotalBytes: MAX_UNPACKED_BYTES, maxRatio: 100 };
+  const unpacked = { bytes: 0 };
+  let zipped = 0;
   for (const f of files) {
     if (!isZip(f.bytes)) {
       sources.push({ filename: f.filename, read: () => Promise.resolve(f.bytes) });
@@ -206,12 +210,14 @@ function sourcesOf(files: { filename: string; bytes: Uint8Array }[]): { sources:
     }
     let inside: ZipFile[];
     try {
-      inside = openZip(f.bytes, limits);
+      inside = openZip(f.bytes, limits, unpacked);
     } catch (e) {
       if (!(e instanceof ZipError)) throw e;
       rest.push(row(f.filename, 'error', e.message));
       continue;
     }
+    zipped += inside.length;
+    if (zipped > MAX_ZIPPED_FILES) throw new ServiceError('validation', `De zipbestanden hebben samen meer dan ${MAX_ZIPPED_FILES} bestanden. Upload ze in delen.`);
     for (const z of inside) {
       const base = z.name.split('/').at(-1)!;
       // What macOS adds to a zip.
@@ -225,6 +231,9 @@ function sourcesOf(files: { filename: string; bytes: Uint8Array }[]): { sources:
   if (sources.length > MAX_UBL_FILES) throw new ServiceError('validation', `Dit zijn ${sources.length} facturen. Upload er hoogstens ${MAX_UBL_FILES} tegelijk.`);
   return { sources, rest };
 }
+
+/** What the file says is still to be paid: the most that can be open. Rounding may put it above the total. */
+const mostOpen = (doc: UblDocument): number => Math.min(doc.payableCents, doc.totalCents);
 
 const partiesOf = (s: OpeningInvoiceSide, doc: UblDocument): { own: UblParty; other: UblParty } => (s === 'sales' ? { own: doc.seller, other: doc.buyer } : { own: doc.buyer, other: doc.seller });
 
@@ -250,18 +259,20 @@ function creditMessage(side: OpeningInvoiceSide, doc: UblDocument): string {
   );
 }
 
-/** Reads UBL files, also from a zip, and stores the good ones unchanged. One wrong file does not stop the others. */
+/** Reads UBL files, also from a zip, and stores the good ones unchanged. One wrong file does not stop the others. Only before the start. */
 export async function uploadOpeningInvoices(ctx: Ctx, input: z.input<typeof uploadOpeningInvoicesInput>): Promise<{ files: UploadedInvoice[] }> {
   const data = parseInput(uploadOpeningInvoicesInput, input);
   if (data.files.reduce((a, f) => a + f.bytes.byteLength, 0) > MAX_UBL_UPLOAD_BYTES) throw new ServiceError('validation', 'De bestanden zijn samen groter dan 20 MB. Upload ze in delen.');
   limitUploads(ctx);
   return inUploadTurn(ctx, async () => {
     await requirePermission(ctx, 'opening_balance.upload');
-    const { sources, rest } = sourcesOf(data.files);
     const { company, codes } = await read(ctx, async (tx) => {
+      const started = await startedBlocker(tx, ctx);
+      if (started) throw new ServiceError('conflict', started);
       const vatPeriod = await loadVatPeriod(tx, ctx.administrationId);
       return { company: await loadCompany(tx, ctx), codes: salesCodes(await loadBooks(tx, ctx.administrationId), vatPeriod !== 'none') };
     });
+    const { sources, rest } = sourcesOf(data.files);
     const files = await mutate(ctx, { action: 'opening_balance.upload', entityType: 'document', input: { side: data.side, files: data.files.map((f) => f.filename) } }, async (tx) => {
       const out: UploadedInvoice[] = [];
       for (const s of sources) {
@@ -311,7 +322,7 @@ async function storeInvoice(tx: Tx, ctx: Ctx, side: OpeningInvoiceSide, source: 
     counterparty: { name: other.name, kvkNumber: other.kvkNumber, vatId: other.vatId, countryCode: other.countryCode },
     totalCents: doc.totalCents,
     vatCents: doc.vatCents,
-    payableCents: Math.min(doc.payableCents, doc.totalCents),
+    payableCents: mostOpen(doc),
     vat: doc.vat.map((v) => ({ ...v, suggestedVatCodeId: side === 'sales' ? suggestedCode(v, doc, codes) : null })),
     ownCompanyUnknown: companyMatch(own, company) === 'unknown',
     ownCompanyName: own.name,
@@ -320,6 +331,7 @@ async function storeInvoice(tx: Tx, ctx: Ctx, side: OpeningInvoiceSide, source: 
   };
   // A credit note is only explained, so it is not stored either.
   if (doc.isCredit) return { filename: source.filename.slice(-255), status: 'credit', message: creditMessage(side, doc), documentId: null, invoice };
+  if (mostOpen(doc) <= 0) return { filename: source.filename.slice(-255), status: 'skipped', message: `Factuur ${doc.number} is volgens het bestand al helemaal betaald, dus er staat niets van open.`, documentId: null, invoice };
   const stored = await storeDocument(tx, ctx, { kind: 'ubl_invoice', filename: source.filename.split(/ \/ |\//).at(-1)!, mimeType: 'application/xml', bytes });
   if (stored.kind !== 'ubl_invoice') return row(source.filename, 'error', 'Dit bestand is al als ander soort document opgeslagen.');
   return { filename: source.filename.slice(-255), status: 'invoice', message: null, documentId: stored.id, invoice };
@@ -438,6 +450,8 @@ interface PreparedInvoice {
   vatCents: number;
   totalCents: number;
   openCents: number;
+  /** What the file says is still to be paid; of a typed invoice the total. */
+  mostOpenCents: number;
   perCode: { code: string; name: string; rateBps: number; mechanism: string; baseCents: number; vatCents: number; note: string | null }[];
 }
 
@@ -489,7 +503,10 @@ async function prepare(tx: Tx, ctx: Ctx, data: Data, files: Map<string, UblDocum
   const dueDate = (doc: { issueDate: string; dueDate: string | null }, c: Counterparty) => doc.dueDate ?? addDays(doc.issueDate, c.existing?.paymentTermDays ?? adm.defaultPaymentTermDays);
   const checkInvoice = (step: 'sales' | 'purchases', p: PreparedInvoice) => {
     if (p.date >= start) problem(step, p.key, `Factuur ${p.number} is van ${formatDateNl(p.date)}. Alleen facturen van vóór de start horen bij de beginbalans; boek deze daarna in Daelder.`);
-    if (p.openCents <= 0 || p.openCents > p.totalCents) problem(step, p.key, `Het openstaande bedrag van factuur ${p.number} is meer dan EUR 0,00 en hoogstens ${formatEuro(p.totalCents)}.`);
+    if (p.openCents <= 0 || p.openCents > p.mostOpenCents) {
+      const paid = p.mostOpenCents < p.totalCents ? ` Volgens het bestand is van het totaal van ${formatEuro(p.totalCents)} de rest al betaald.` : '';
+      problem(step, p.key, `Het openstaande bedrag van factuur ${p.number} is meer dan EUR 0,00 en hoogstens ${formatEuro(p.mostOpenCents)}.${paid}`);
+    }
   };
   /** The file as an open item, or null with the problem noted. */
   const fromFile = (side: OpeningInvoiceSide, i: Data['purchases'][number]): { doc: UblDocument; prepared: PreparedInvoice } | null => {
@@ -508,7 +525,7 @@ async function prepare(tx: Tx, ctx: Ctx, data: Data, files: Map<string, UblDocum
       doc,
       prepared: {
         key: i.documentId, documentId: i.documentId, number: doc.number, date: doc.issueDate, dueDate: dueDate(doc, contact), deliveryDate: doc.deliveryDate, reference: doc.orderReference, contact,
-        subtotalCents: doc.subtotalCents, vatCents: doc.vatCents, totalCents: doc.totalCents, openCents: i.openCents, perCode: [],
+        subtotalCents: doc.subtotalCents, vatCents: doc.vatCents, totalCents: doc.totalCents, openCents: i.openCents, mostOpenCents: mostOpen(doc), perCode: [],
       },
     };
   };
@@ -553,7 +570,7 @@ async function prepare(tx: Tx, ctx: Ctx, data: Data, files: Map<string, UblDocum
     const contact = counterparty({ ...NO_PARTY, name: m.supplierName });
     purchases.push({
       key, documentId: null, number: m.invoiceNumber, date: m.invoiceDate, dueDate: dueDate({ issueDate: m.invoiceDate, dueDate: m.dueDate }, contact), deliveryDate: null, reference: null, contact,
-      subtotalCents: sumCents([m.totalCents, -m.vatCents]), vatCents: m.vatCents, totalCents: m.totalCents, openCents: m.openCents, perCode: [],
+      subtotalCents: sumCents([m.totalCents, -m.vatCents]), vatCents: m.vatCents, totalCents: m.totalCents, openCents: m.openCents, mostOpenCents: m.totalCents, perCode: [],
     });
   });
   const booked = await tx
@@ -580,10 +597,10 @@ async function prepare(tx: Tx, ctx: Ctx, data: Data, files: Map<string, UblDocum
 
   const warnings: string[] = [];
   // Under the cash accounting scheme this VAT still has to be declared, and Daelder does not know (B164).
-  const oldVat = sumCents(sales.map((s) => s.vatCents));
+  const oldVat = sumCents(sales.map(openVatCents));
   if (oldVat !== 0) {
     warnings.push(
-      `Op de openstaande verkoopfacturen staat ${formatEuro(oldVat)} btw. Daelder gaat ervan uit dat je die al op de factuurdatum hebt aangegeven (factuurstelsel) en neemt die niet op in je aangiftes. Gebruikte je tot nu toe het kasstelsel, dan is die btw nog niet aangegeven: je doet dat zelf, in het tijdvak waarin de klant betaalt. Daelder ondersteunt het kasstelsel niet en rekent dit niet voor je uit.`,
+      `In het openstaande bedrag van de verkoopfacturen zit ongeveer ${formatEuro(oldVat)} btw. Daelder gaat ervan uit dat je die al op de factuurdatum hebt aangegeven (factuurstelsel) en neemt die niet op in je aangiftes. Gebruikte je tot nu toe het kasstelsel, dan is die btw nog niet aangegeven: je doet dat zelf, in het tijdvak waarin de klant betaalt. Daelder ondersteunt het kasstelsel niet en rekent dit niet voor je uit.`,
     );
   }
   for (const [side, name] of [['debtors', 'Debiteuren'], ['creditors', 'Crediteuren']] as const) {

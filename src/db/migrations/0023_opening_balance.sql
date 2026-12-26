@@ -38,6 +38,10 @@ BEGIN
   IF NEW.format <> 'opening_balance' AND NOT EXISTS (SELECT 1 FROM documents d WHERE d.administration_id = NEW.administration_id AND d.id = NEW.document_id AND d.kind = 'ledger_file') THEN
     RAISE EXCEPTION 'A ledger import needs a document of kind ledger_file' USING ERRCODE = 'check_violation';
   END IF;
+  -- The balance of a year that is not over is not final.
+  IF NEW.format = 'opening_balance' AND NEW.period_end >= (now() AT TIME ZONE 'Europe/Amsterdam')::date THEN
+    RAISE EXCEPTION 'Opening balance refused: % is not over', NEW.fiscal_year USING ERRCODE = 'check_violation';
+  END IF;
   IF NEW.created_xact IS DISTINCT FROM (pg_current_xact_id()::text)::bigint THEN
     RAISE EXCEPTION 'created_xact of a ledger import is set by the database' USING ERRCODE = 'check_violation';
   END IF;
@@ -74,8 +78,13 @@ BEGIN
     RETURN NEW;
   END IF;
   IF EXISTS (SELECT 1 FROM ledger_imports li WHERE li.administration_id = NEW.administration_id AND li.format = 'opening_balance'
-               AND (NEW.date <= li.period_end OR NEW.vat_date <= li.period_end)) THEN
-    RAISE EXCEPTION 'Date % lies before the opening balance', least(NEW.date, NEW.vat_date) USING ERRCODE = 'check_violation';
+               AND NEW.date <= li.period_end) THEN
+    RAISE EXCEPTION 'Date % lies before the opening balance', NEW.date USING ERRCODE = 'check_violation';
+  END IF;
+  -- A service delivered before the start and invoiced after it: its VAT belongs in a return of the previous software.
+  IF EXISTS (SELECT 1 FROM ledger_imports li WHERE li.administration_id = NEW.administration_id AND li.format = 'opening_balance'
+               AND NEW.vat_date <= li.period_end) THEN
+    RAISE EXCEPTION 'VAT date % lies before the opening balance', NEW.vat_date USING ERRCODE = 'check_violation';
   END IF;
   -- Not as an ordinary entry that says it reverses the start either: a correction is a memoriaal of its own.
   IF NEW.reverses_entry_id IS NOT NULL AND EXISTS (

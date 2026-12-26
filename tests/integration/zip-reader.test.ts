@@ -67,6 +67,16 @@ describe('openZip', () => {
     await expect(files[2]!.read()).rejects.toThrow(/te groot/);
   });
 
+  it('counts several archives together when they share the count', async () => {
+    const noise = Uint8Array.from({ length: 2_000_000 }, (_, i) => (Math.imul(i, 2654435761) >>> 13) & 0xff);
+    const unpacked = { bytes: 0 };
+    const files = [1, 2, 3].map((n) => openZip(zip({ 'a.xml': noise.map((x) => x ^ n) }), LIMITS, unpacked)[0]!);
+    await files[0]!.read();
+    await files[1]!.read();
+    expect(unpacked.bytes).toBe(4_000_000);
+    await expect(files[2]!.read()).rejects.toThrow(/te groot/);
+  });
+
   it('does not believe the size the archive gives', async () => {
     const b = zip({ 'bom.xml': new Uint8Array(50_000_000) });
     const at = central(b);

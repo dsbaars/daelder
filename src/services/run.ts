@@ -10,6 +10,8 @@ import { type Action, can, refusal } from './permissions';
 
 const TRIGGER_MESSAGES: [RegExp, string][] = [
   // Start with an opening balance (0023_opening_balance.sql); before the generic patterns below.
+  [/VAT date .* lies before the opening balance/, 'Bij deze btw-code telt de leverdatum, en die ligt voor de beginbalans. De factuur hoort dus in een btw-aangifte van voor de start: verwerk hem in je vorige pakket. Klopt de leverdatum niet, pas hem dan aan.'],
+  [/Opening balance refused: .* is not over/, 'Beginnen kan vanaf 1 januari na het jaar van de balans.'],
   [/lies before the opening balance/, 'Deze datum ligt voor de beginbalans. Wat daarvoor is gebeurd, zit al in de beginsaldi.'],
   [/Opening balance .* has .* (entries|lines|documents)|source of an imported sales invoice/, 'De beginbalans is niet volledig of past niet bij de openstaande facturen.'],
   // Phase 15 (0021_foundation_or_association.sql); before the generic patterns below.

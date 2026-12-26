@@ -17,8 +17,13 @@ import { type Ctx } from '../../src/services/context';
 import { closeFiscalYear, closeVatQuarter } from '../../src/services/closing';
 import { createManualEntryDraft, postManualEntry } from '../../src/services/manual-entries';
 import { reopenPeriod } from '../../src/services/reopen';
-import { getBalanceSheet, getPeriodStatus, getVatReport } from '../../src/services/reports';
-import { asOwner, createTenant, ownerUrl } from '../helpers/db';
+import { updateAdministration } from '../../src/services/administration';
+import { listLedgerImports } from '../../src/services/ledger-import';
+import { getBalanceSheet, getPeriodStatus, getVatReport, listOpenItems } from '../../src/services/reports';
+import { createCreditNoteDraft, finalizeSalesInvoice, getSalesInvoice, updateSalesInvoiceDraft } from '../../src/services/sales-invoices';
+import { accountId, asOwner, createTenant, ownerUrl, vatCodeId } from '../helpers/db';
+import { openPurchase, openSale, startWith, uploadUbl } from '../helpers/opening-balance';
+import { OWN, ublBytes } from '../helpers/ubl';
 import { TEST_DATABASE, testRoleUrls } from '../helpers/urls';
 
 // PLAN.md fase 7: a backup restored into an empty database gives the same VAT report, the same
@@ -248,6 +253,49 @@ describe('a reopened period survives a restore', () => {
     const after = await getPeriodStatus(ctx, { year: 2024 });
     expect(after.yearClosed).toBeNull();
     expect(after.reopenings).toHaveLength(2);
+  });
+});
+
+describe('a bookkeeping that began with an opening balance survives a restore', () => {
+  const original = testRoleUrls();
+  let work: string;
+  beforeAll(async () => {
+    ensurePgTools();
+    work = await mkdtemp(path.join(os.tmpdir(), 'daelder-backup-opening-'));
+    await dropDatabase(original.superuserUrl, RESTORE_DATABASE);
+  });
+  afterAll(async () => {
+    await pointAppAt(original);
+    await dropDatabase(original.superuserUrl, RESTORE_DATABASE);
+    await rm(work, { recursive: true, force: true });
+  });
+
+  it('keeps the balances, the open invoices and their files, is still fixed and goes on', async () => {
+    const { ctx, administrationId } = await createTenant('Beginbalans BV');
+    await updateAdministration(ctx, { legalName: OWN.name, addressLine1: 'Dorpsstraat 1', postalCode: '3511 AA', city: 'Utrecht', kvkNumber: OWN.kvk, vatId: OWN.vatId, iban: 'NL91ABNA0417164300' });
+    const spec = { number: 'V-1', date: '2024-12-02', vat: [['S', '21.00', 297, 63]] as [string, string, number, number][] };
+    const [sale] = await uploadUbl(ctx, 'sales', [spec]);
+    const [bill] = await uploadUbl(ctx, 'purchases', [{ number: 'I-1', date: '2024-12-02', seller: { name: 'Leverancier', kvk: '55555555' }, buyer: OWN }]);
+    await startWith(ctx, 2025, { '1000': 50000, '1100': 360, '1600': -12100, '0500': -38260 }, { sales: [openSale(sale!)], purchases: [openPurchase(bill!)] });
+    const view = async () => ({ balance: await getBalanceSheet(ctx, { date: '2025-01-01' }), open: await listOpenItems(ctx, { date: '2025-01-01' }), imports: (await listLedgerImports(ctx)).items, vat: await getVatReport(ctx, { year: 2025 }) });
+    const before = await view();
+    expect(before.open.items).toHaveLength(2);
+
+    const backup = await createBackup({ backupUrl: original.backupUrl, storage: getStorage(), dir: work });
+    const storage = new LocalStorage(path.join(work, 'storage'));
+    await restoreBackup({ from: backup.path, urls: restoreUrls(), storage });
+    await pointAppAt(restoreUrls());
+    expect(await view()).toEqual(before);
+    const file = backup.manifest.documents.find((d) => d.sha256 === sha256(ublBytes(spec)))!;
+    expect(sha256(await storage.get(file.key))).toBe(file.sha256);
+
+    // The protection came along, and so did the VAT of the old invoice: a full credit clears it.
+    await expect(startWith(ctx, 2025, { '1000': 100, '0500': -100 })).rejects.toThrow();
+    const invoice = before.open.items.find((i) => i.kind === 'sales_invoice')!;
+    const { id } = await createCreditNoteDraft(ctx, { invoiceId: invoice.documentId!, invoiceDate: '2025-02-01' });
+    await updateSalesInvoiceDraft(ctx, { id, lines: [{ description: 'Correctie', unitPriceCents: 297, vatCodeId: await vatCodeId(administrationId, 'V21'), revenueAccountId: await accountId(administrationId, '8000') }] });
+    await finalizeSalesInvoice(ctx, { id });
+    expect((await getSalesInvoice(ctx, invoice.documentId!)).openCents).toBe(0);
   });
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { assertValidJournalLines } from './journal';
-import { type OpeningAccount, type OpeningItem, buildOpeningLines, checkOpening, continueNumbering, openingAccountRefusal } from './opening-balance';
+import { type OpeningAccount, type OpeningItem, buildOpeningLines, checkOpening, continueNumbering, openVatCents, openingAccountRefusal } from './opening-balance';
 import { STANDARD_CHART } from './seed-data';
 
 const chart: OpeningAccount[] = STANDARD_CHART.map((a) => ({ id: a.code, code: a.code, name: a.name, type: a.type, systemRole: a.systemRole, closesAtYearEnd: a.closesAtYearEnd }));
@@ -65,6 +65,15 @@ describe('buildOpeningLines', () => {
     expect(() => build([['1000', 0], ['0500', 0]], [])).toThrow(/leeg/);
     expect(() => build([['1100', 100], ['0500', -100]], [item('debtors', 's1', 0, 100)])).toThrow(/openstaande bedrag/);
     expect(() => build([['1100', 200], ['0500', -200]], [item('debtors', 's1', 200, 100)])).toThrow(/openstaande bedrag/);
+  });
+});
+
+describe('openVatCents', () => {
+  it('is the VAT in the part that is still open, in whole cents', () => {
+    expect(openVatCents({ vatCents: 21000, totalCents: 121000, openCents: 121000 })).toBe(21000);
+    // 210 x 400 / 1210 = 69,4214...
+    expect(openVatCents({ vatCents: 21000, totalCents: 121000, openCents: 40000 })).toBe(6942);
+    expect(openVatCents({ vatCents: 0, totalCents: 50000, openCents: 20000 })).toBe(0);
   });
 });
 

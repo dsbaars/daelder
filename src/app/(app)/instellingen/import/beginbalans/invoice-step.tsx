@@ -216,7 +216,7 @@ function Invoice({ row, side, setup, start, messages, set, onRemove }: { row: In
       </div>
       <div>
         <label className="block text-xs text-muted-foreground @2xl/main:text-right" htmlFor={`open-${row.documentId}`}>Nog open (EUR)</label>
-        <Input id={`open-${row.documentId}`} aria-label={`Openstaand bedrag ${name}`} inputMode="decimal" className="text-right tabular-nums" value={row.open} disabled={!row.include} aria-invalid={row.include && (cents === null || cents <= 0 || cents > f.totalCents) ? true : undefined} onChange={(e) => set({ open: e.target.value })} />
+        <Input id={`open-${row.documentId}`} aria-label={`Openstaand bedrag ${name}`} inputMode="decimal" className="text-right tabular-nums" value={row.open} disabled={!row.include} aria-invalid={row.include && (cents === null || cents <= 0 || cents > f.payableCents) ? true : undefined} onChange={(e) => set({ open: e.target.value })} />
       </div>
       <Button type="button" variant="ghost" size="icon" className="self-end justify-self-end text-muted-foreground" aria-label={`${f.number} uit de lijst halen`} onClick={onRemove}><CloseIcon /></Button>
 

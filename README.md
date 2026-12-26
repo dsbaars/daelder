@@ -29,7 +29,8 @@ Daelder was called Frugalbird until version 0.1.0. Already installed it? [Your i
 
 ## What it does
 
-- **Sales**: contacts, products, invoices with gapless numbering per administration, credit notes, PDF.
+- **Sales**: contacts, products, invoices with gapless numbering per administration, credit notes, PDF. Texts such as
+  "Hosting `{maand}`" get the month, quarter or year of the invoice date.
 - **Purchases**: upload a PDF or photo; a language model proposes supplier, date, amounts and VAT. You confirm.
 - **Bank**: import CAMT.053 and ING CSV files. Importing the same file twice adds nothing. Matching suggestions and
   booking rules, always confirmed by you.

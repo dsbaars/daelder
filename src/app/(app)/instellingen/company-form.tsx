@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from 'react';
 import { Field, FormError, FormSuccess } from '@/components/form-bits';
+import { PlaceholderHint } from '@/components/invoice-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -78,7 +79,7 @@ export function CompanyForm({ administration: a, vatPeriodFixed }: { administrat
               <option value="none">Geen btw-aangifte</option>
             </NativeSelect>
           </Field>
-          <Field label="Factuurvoettekst" htmlFor="invoiceFooter" className="@lg:col-span-2"><Textarea id="invoiceFooter" value={v.invoiceFooter} onChange={set('invoiceFooter')} /></Field>
+          <Field label="Factuurvoettekst" htmlFor="invoiceFooter" className="@lg:col-span-2"><Textarea id="invoiceFooter" value={v.invoiceFooter} onChange={set('invoiceFooter')} /><PlaceholderHint text={v.invoiceFooter} /></Field>
           <div className="flex flex-col gap-3 @lg:col-span-2">
             <FormError error={error} details={details} />
             <FormSuccess message={saved} />

@@ -31,6 +31,11 @@ export function formatDateNl(date: string): string {
   return `${d}-${m}-${y}`;
 }
 
+/** A credit note has no payment term: it is due on its own date. */
+export function invoiceDueDate(kind: DocumentKind, invoiceDate: string, paymentTermDays: number): string {
+  return kind === 'credit_note' ? invoiceDate : addDays(invoiceDate, paymentTermDays);
+}
+
 // ===== Lines and totals =====
 
 export interface InvoiceLineInput {

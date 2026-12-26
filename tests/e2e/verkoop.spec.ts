@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { extractText } from 'unpdf';
 import { addVirtualAuthenticator, createUserWithAdministration, ownerQuery, registerAndSignIn } from './helpers';
 
 // From draft to final sales invoice through the UI: company data, contact, one line of 2 x EUR 100,00 at 21%,
@@ -119,6 +120,93 @@ test('sales invoice from draft to final with journal entry, pdf and credit note'
   await expect(originalRow).toContainText('Betaald');
   await expect(originalRow).toContainText('EUR 242,00');
   await expect(page.getByTestId('invoice-list').getByRole('row').filter({ hasText: `${YEAR}-0002` })).toContainText('EUR -242,00');
+});
+
+test('placeholders in a product, the footer and a draft follow the invoice date and are final in the end', async ({ page }) => {
+  test.slow();
+  const { administration, registrationPath } = createUserWithAdministration();
+  await addVirtualAuthenticator(page);
+  await registerAndSignIn(page, registrationPath, administration);
+  const pdfText = async () => (await extractText(new Uint8Array(await (await page.request.get(`${page.url()}/pdf`)).body()), { mergePages: true })).text.replace(/\s+/g, ' ');
+
+  // The footer: the list of placeholders is there, and a typo is noticed.
+  await page.goto('/instellingen');
+  await page.getByLabel('Adres', { exact: true }).fill('Dorpsstraat 1');
+  await page.getByLabel('Postcode', { exact: true }).fill('1234 AB');
+  await page.getByLabel('Plaats', { exact: true }).fill('Utrecht');
+  await page.getByLabel('KVK-nummer').fill('12345678');
+  await page.getByLabel('Btw-id').fill('NL123456789B01');
+  await page.getByText('Variabelen, zoals {maand}').click();
+  await expect(page.getByTestId('placeholder-help')).toContainText('4e kwartaal 2025');
+  await page.getByLabel('Factuurvoettekst').fill('Vermeld {factuurnumer}');
+  await expect(page.getByTestId('unknown-placeholders')).toContainText('{factuurnumer}');
+  await page.getByLabel('Factuurvoettekst').fill('Vermeld {factuurnummer} voor {vervaldatum}');
+  await expect(page.getByTestId('unknown-placeholders')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Bedrijfsgegevens opslaan' }).click();
+  await expect(page.getByTestId('form-success').first()).toHaveText('Bedrijfsgegevens opgeslagen.');
+
+  await page.goto('/producten/nieuw');
+  await page.getByLabel('Naam').fill('Hosting');
+  await page.getByLabel('Omschrijving').fill('Hosting {maand}');
+  await expect(page.getByTestId('placeholder-help')).toBeVisible();
+  await page.getByLabel('Prijs (EUR)').fill('15,00');
+  await page.getByRole('button', { name: 'Product aanmaken' }).click();
+  await expect(page).toHaveURL(/\/producten$/);
+
+  await page.goto('/contacten/nieuw');
+  await page.getByLabel('Bedrijfsnaam').fill('Klant BV');
+  await page.getByLabel('Adres', { exact: true }).fill('Kerkstraat 2');
+  await page.getByLabel('Postcode', { exact: true }).fill('5678 CD');
+  await page.getByLabel('Plaats', { exact: true }).fill('Amsterdam');
+  await page.getByRole('button', { name: 'Contact aanmaken' }).click();
+  await expect(page).toHaveURL(/\/contacten$/);
+  await page.goto('/verkoop/nieuw');
+  await page.getByLabel('Klant').selectOption({ label: 'Klant BV' });
+  await page.getByLabel('Factuurdatum').fill(`${YEAR - 1}-12-15`);
+  await page.getByRole('button', { name: 'Concept maken' }).click();
+  await expect(page).toHaveURL(/\/verkoop\/[0-9a-f-]{36}$/);
+  const invoiceId = page.url().split('/').pop()!;
+
+  // The line keeps the placeholder; the text below it follows the invoice date over the end of the year.
+  await page.getByRole('button', { name: 'Regel toevoegen' }).click();
+  await page.getByLabel('Product regel 1').selectOption({ label: 'Hosting' });
+  const line = page.getByTestId('invoice-line').first();
+  await expect(page.getByLabel('Omschrijving regel 1')).toHaveValue('Hosting {maand}');
+  await expect(line.getByTestId('filled-text')).toHaveText(`Op de factuur: Hosting december ${YEAR - 1}`);
+  await page.getByLabel('Factuurdatum').fill(`${YEAR}-01-15`);
+  await expect(line.getByTestId('filled-text')).toHaveText(`Op de factuur: Hosting januari ${YEAR}`);
+  await expect(page.getByLabel('Omschrijving regel 1')).toHaveValue('Hosting {maand}');
+  await page.getByLabel('Referentie').fill('Nr {factuurnummer}');
+  await expect(page.getByText('Het factuurnummer komt erin bij het definitief maken.')).toBeVisible();
+  await page.getByLabel('Notities').fill('Periode {vorige_maand}, {mand}');
+  await expect(page.getByTestId('unknown-placeholders')).toContainText('Onbekende variabele: {mand}.');
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
+  await expect(page.getByTestId('form-success')).toHaveText('Concept opgeslagen.');
+  const preview = await pdfText();
+  expect(preview).toContain(`Hosting januari ${YEAR}`);
+  expect(preview).toContain(`Periode december ${YEAR - 1}, {mand}`);
+  expect(preview).toContain(`Vermeld {factuurnummer} voor 29-01-${YEAR}`);
+  expect(await ownerQuery('select description from sales_invoice_lines where invoice_id = $1', [invoiceId])).toEqual([{ description: 'Hosting {maand}' }]);
+
+  await page.getByRole('button', { name: 'Definitief maken' }).click();
+  await page.getByRole('button', { name: 'Ja, definitief maken' }).click();
+  await expect(page.getByTestId('invoice-number')).toHaveText(`${YEAR}-0001`, { timeout: 20_000 });
+  await expect(page.getByTestId('invoice-line')).toContainText(`Hosting januari ${YEAR}`);
+  await expect(page.getByText(`Nr ${YEAR}-0001`)).toBeVisible();
+  expect(await ownerQuery('select description from sales_invoice_lines where invoice_id = $1', [invoiceId])).toEqual([{ description: `Hosting januari ${YEAR}` }]);
+  expect(await pdfText()).toContain(`Vermeld ${YEAR}-0001 voor 29-01-${YEAR}`);
+
+  // The credit note, with today as its date, keeps the month of the invoice.
+  await page.getByRole('button', { name: 'Creditfactuur maken' }).click();
+  await expect(page.getByTestId('credited-invoice')).toBeVisible();
+  await expect(page.getByLabel('Omschrijving regel 1')).toHaveValue(`Hosting januari ${YEAR}`);
+  await expect(page.getByTestId('filled-text')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Definitief maken' }).click();
+  await page.getByRole('button', { name: 'Ja, definitief maken' }).click();
+  await expect(page.getByTestId('invoice-number')).toHaveText(`${YEAR}-0002`, { timeout: 20_000 });
+  const credit = await pdfText();
+  expect(credit).toContain(`Hosting januari ${YEAR}`);
+  expect(credit).toContain(`Vermeld ${YEAR}-0002`);
 });
 
 test('settings, ledger schema, products and the refusal of a draft without lines', async ({ page }) => {

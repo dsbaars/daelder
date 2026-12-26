@@ -7,6 +7,7 @@ import { useCan } from '@/components/access-provider';
 import { Field, FormError, FormSuccess } from '@/components/form-bits';
 import { READY_FOR_BOOKKEEPER, RoleNotice } from '@/components/role-notice';
 import { CloseIcon, PlusIcon } from '@/components/icons';
+import { FilledText, PlaceholderHelp } from '@/components/invoice-text';
 import { Money } from '@/components/money';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -15,13 +16,14 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { draftPlaceholderValues } from '@/core/invoice-text';
 import { formatEuro, parseEuro, sumCents } from '@/core/money';
 import { formatQuantity, invoiceTotals, lineTotalCents, parseQuantityMilli, signedAmount } from '@/core/sales-invoice';
 import { vatCodeMap } from '@/core/vat';
 import type { ErrorDetail } from '@/lib/action';
 import type { LedgerAccount } from '@/services/ledger-accounts';
 import type { Product } from '@/services/products';
-import type { SalesInvoice } from '@/services/sales-invoices';
+import type { DraftTextBasis, SalesInvoice } from '@/services/sales-invoices';
 import type { VatCode } from '@/services/vat-codes';
 import { type DraftValues, type LineValues, deleteDraft, saveAndFinalize, saveDraft } from '../actions';
 import { StatusBadge } from '../status-badge';
@@ -33,12 +35,12 @@ const noSubscription = () => () => {};
 const plainEuro = (cents: number) => formatEuro(cents).replace('EUR ', '');
 
 // Narrow screens stack each line with visible labels; from @4xl the same elements form a table.
-const cell = 'block p-0 whitespace-normal @4xl/main:table-cell @4xl/main:py-1.5 @4xl/main:pr-2';
+const cell = 'block p-0 whitespace-normal @4xl/main:table-cell @4xl/main:py-1.5 @4xl/main:pr-2 @4xl/main:align-baseline';
 const hairline = 'border-x-transparent border-t-transparent px-1';
 const lineLabel = 'mb-1 @4xl/main:sr-only';
 const head = 'px-1';
 
-export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, revenueWord }: { invoice: SalesInvoice; vatCodes: VatCode[]; withVat: boolean; accounts: LedgerAccount[]; products: Product[]; revenueWord: string }) {
+export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, revenueWord, textBasis }: { invoice: SalesInvoice; vatCodes: VatCode[]; withVat: boolean; accounts: LedgerAccount[]; products: Product[]; revenueWord: string; textBasis: DraftTextBasis }) {
   const router = useRouter();
   const may = useCan();
   const canEdit = may('sales_invoice.update_draft');
@@ -101,6 +103,11 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
       return { totals: null, lineAmounts: amounts };
     }
   }, [lines, defs, codeById, invoice.creditedBefore, withVat]);
+
+  const placeholders = draftPlaceholderValues({ kind: invoice.kind, invoiceDate, ...textBasis });
+  /** What a text becomes on the invoice. A credit note keeps the final texts of the invoice it credits. */
+  const filled = (id: string, text: string, className?: string) =>
+    textBasis.copied.includes(text) && id !== 'notes' ? null : <FilledText id={`${id}-filled`} text={text} values={placeholders} className={className} />;
 
   const values = (): DraftValues => ({ invoiceDate, deliveryDate, reference, notes, lines });
   const setLine = (i: number, patch: Partial<LineValues>) => setLines((p) => p.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -184,8 +191,8 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
       <div className="flex flex-wrap items-start gap-x-5 gap-y-4 border-t border-rule pt-5">
         <Field label="Factuurdatum" htmlFor="invoiceDate" className="flex-[1_1_9rem]"><Input id="invoiceDate" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></Field>
         <Field label="Leverdatum" htmlFor="deliveryDate" className="flex-[1_1_9rem]"><Input id="deliveryDate" type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} /></Field>
-        <Field label="Referentie" htmlFor="reference" className="flex-[2_1_14rem]"><Input id="reference" value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
-        <Field label="Notities" htmlFor="notes" className="flex-[3_1_18rem]"><Textarea id="notes" className="min-h-10" rows={1} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
+        <Field label="Referentie" htmlFor="reference" className="flex-[2_1_14rem]"><Input id="reference" aria-describedby="reference-filled" value={reference} onChange={(e) => setReference(e.target.value)} />{filled('reference', reference)}</Field>
+        <Field label="Notities" htmlFor="notes" className="flex-[3_1_18rem]"><Textarea id="notes" aria-describedby="notes-filled" className="min-h-10" rows={1} value={notes} onChange={(e) => setNotes(e.target.value)} />{filled('notes', notes)}</Field>
       </div>
 
       <section className="flex flex-col gap-3">
@@ -219,7 +226,8 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
                   </TableCell>
                   <TableCell className={`${cell} col-span-6 @xl/main:col-span-4`}>
                     <Label htmlFor={`line-${i}-description`} className={lineLabel}>Omschrijving<span className="sr-only"> regel {n}</span></Label>
-                    <Input id={`line-${i}-description`} className={hairline} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
+                    <Input id={`line-${i}-description`} aria-describedby={`line-${i}-description-filled`} className={hairline} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} />
+                    {filled(`line-${i}-description`, l.description, 'px-1 pt-1')}
                   </TableCell>
                   <TableCell className={`${cell} col-span-3 @xl/main:col-span-2`}>
                     <Label htmlFor={`line-${i}-quantity`} className={lineLabel}>Aantal<span className="sr-only"> regel {n}</span></Label>
@@ -258,7 +266,10 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
           </TableBody>
         </Table>
         <div className="flex flex-wrap items-start justify-between gap-x-10 gap-y-4">
-          {canEdit && <Button type="button" variant="link" className="px-0 no-underline hover:underline" onClick={addLine}><PlusIcon /> Regel toevoegen</Button>}
+          <div className="flex min-w-0 flex-col items-start gap-3">
+            {canEdit && <Button type="button" variant="link" className="px-0 no-underline hover:underline" onClick={addLine}><PlusIcon /> Regel toevoegen</Button>}
+            {canEdit && <PlaceholderHelp values={placeholders} />}
+          </div>
           <Totals data-testid="invoice-totals">
             {withVat && <TotalRow label="Subtotaal" testId="total-subtotal">{totals ? amountOf(totals.subtotalCents) : ''}</TotalRow>}
             {withVat && <TotalRow label="Btw" testId="total-vat">{totals ? amountOf(totals.vatCents) : ''}</TotalRow>}

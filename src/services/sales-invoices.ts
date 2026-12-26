@@ -1,11 +1,12 @@
 import { and, asc, desc, eq, getTableColumns, inArray, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
+import { type InvoiceTexts, draftPlaceholderValues, fillInvoiceTexts } from '@/core/invoice-text';
 import {
   type CreditedVat,
   type InvoiceLineInput,
-  addDays,
   buildSalesInvoiceEntry,
   formatInvoiceNumber,
+  invoiceDueDate,
   invoiceSeriesKey,
   invoiceTotals,
   invoiceVatDate,
@@ -91,16 +92,29 @@ export const salesInvoiceSchema = salesInvoiceSummarySchema.extend({
   journalEntryId: z.uuid().nullable(),
   pdfDocumentId: z.uuid().nullable(),
   lines: z.array(salesInvoiceLineSchema),
+  /** Draft with placeholders in its texts or the footer: the texts as they become (B154). Absent on every other invoice. */
+  filledTexts: z
+    .object({
+      reference: z.string().nullable(),
+      notes: z.string().nullable(),
+      footer: z.string().nullable(),
+      /** The description of every line, in the order of `lines`. */
+      lines: z.array(z.string()),
+      /** Names between braces that are not a placeholder; they stay as typed. */
+      unknownPlaceholders: z.array(z.string()),
+    })
+    .optional(),
 });
 export type SalesInvoice = z.infer<typeof salesInvoiceSchema>;
 
 const idempotencyKey = z.string().min(1).max(200).optional();
+const TEXT_MAX = { reference: 200, notes: 2000, line: 2000 } as const;
 const optionalText = (max: number) => z.string().trim().max(max).transform((s) => (s === '' ? null : s)).nullable().optional();
 
 export const invoiceLineInput = z
   .object({
     productId: z.uuid().nullable().optional(),
-    description: z.string().trim().max(2000).optional(),
+    description: z.string().trim().max(TEXT_MAX.line).optional(),
     quantityMilli: z.number().int().refine((n) => Number.isSafeInteger(n) && n !== 0 && Math.abs(n) <= 1e12, 'Aantal mag niet 0 zijn').default(1000),
     unitPriceCents: z.number().int().refine((n) => Number.isSafeInteger(n) && Math.abs(n) <= 1e12).optional(),
     vatCodeId: z.uuid().optional(),
@@ -114,8 +128,8 @@ export const createSalesInvoiceDraftInput = z
     contactId: z.uuid(),
     invoiceDate: z.iso.date().optional(),
     deliveryDate: z.iso.date().nullable().optional(),
-    reference: optionalText(200),
-    notes: optionalText(2000),
+    reference: optionalText(TEXT_MAX.reference),
+    notes: optionalText(TEXT_MAX.notes),
     lines: z.array(invoiceLineInput).max(200).default([]),
     idempotencyKey,
   })
@@ -127,8 +141,8 @@ export const updateSalesInvoiceDraftInput = z
     contactId: z.uuid().optional(),
     invoiceDate: z.iso.date().optional(),
     deliveryDate: z.iso.date().nullable().optional(),
-    reference: optionalText(200),
-    notes: optionalText(2000),
+    reference: optionalText(TEXT_MAX.reference),
+    notes: optionalText(TEXT_MAX.notes),
     /** Replaces all lines when given. */
     lines: z.array(invoiceLineInput).max(200).optional(),
     expectedVersion: z.string().max(50).optional(),
@@ -217,6 +231,42 @@ async function loadCreditedBefore(tx: Tx, administrationId: string, creditedInvo
   return rows.flatMap((r) => (r.vatSnapshot as VatSnapshot).perCode.map((c) => ({ vatCode: c.code, rateBps: c.rateBps, baseCents: c.baseCents, vatCents: c.vatCents })));
 }
 
+/** What the placeholders in the texts of a draft depend on, besides its own fields (B154). */
+export interface DraftTextBasis {
+  customerName: string;
+  contactPerson: string | null;
+  paymentTermDays: number;
+  /** Credit note: the final reference and line descriptions of the invoice it credits. They are not filled in again. */
+  copied: string[];
+}
+
+function textBasis(contact: typeof contacts.$inferSelect, adm: { defaultPaymentTermDays: number }, copied: string[]): DraftTextBasis {
+  return { customerName: contact.companyName, contactPerson: contact.attention, paymentTermDays: contact.paymentTermDays ?? adm.defaultPaymentTermDays, copied };
+}
+
+async function loadCopiedTexts(tx: Tx, administrationId: string, creditedInvoiceId: string | null): Promise<string[]> {
+  if (!creditedInvoiceId) return [];
+  const [orig] = await tx.select({ reference: salesInvoices.reference }).from(salesInvoices).where(and(eq(salesInvoices.administrationId, administrationId), eq(salesInvoices.id, creditedInvoiceId)));
+  const lines = await tx.select({ description: salesInvoiceLines.description }).from(salesInvoiceLines).where(and(eq(salesInvoiceLines.administrationId, administrationId), eq(salesInvoiceLines.invoiceId, creditedInvoiceId)));
+  return [...(orig?.reference ? [orig.reference] : []), ...lines.map((l) => l.description)];
+}
+
+/** The texts of a draft as they become. Only for a draft: a final invoice has its final texts, which may contain braces. */
+function fillDraftTexts(inv: { kind: string; invoiceDate: string }, texts: InvoiceTexts, basis: DraftTextBasis, invoiceNumber: string | null) {
+  return fillInvoiceTexts(texts, { ...draftPlaceholderValues({ kind: inv.kind as 'invoice' | 'credit_note', invoiceDate: inv.invoiceDate, ...basis }), invoiceNumber }, basis.copied);
+}
+
+/** A text can grow past its limit by filling it in. */
+function textsTooLong(texts: InvoiceTexts): { code: string; message: string }[] {
+  const check = (name: string, text: string | null, max: number) =>
+    (text ?? '').length > max ? [{ code: 'text_length', message: `${name} is na het invullen van de variabelen langer dan ${max} tekens. Maak de tekst korter.` }] : [];
+  return [
+    ...check('De referentie', texts.reference, TEXT_MAX.reference),
+    ...check('De tekst bij Notities', texts.notes, TEXT_MAX.notes),
+    ...texts.lines.flatMap((l, i) => check(`De omschrijving van regel ${i + 1}`, l, TEXT_MAX.line)),
+  ];
+}
+
 /** The base per VAT code of a final invoice. An imported open item may not have its lines: null. */
 function invoicedPerCode(inv: { isImported: boolean; vatSnapshot: unknown }): { vatCode: string; baseCents: number }[] | null {
   const { perCode } = inv.vatSnapshot as VatSnapshot;
@@ -291,6 +341,13 @@ function toSummary(r: SummaryRow, open: Map<string, number>): SalesInvoiceSummar
   });
 }
 
+async function loadTextBasis(tx: Tx, ctx: Ctx, inv: { contactId: string; creditedInvoiceId: string | null }): Promise<{ basis: DraftTextBasis; footer: string | null }> {
+  const [adm] = await tx.select({ defaultPaymentTermDays: administrations.defaultPaymentTermDays, footer: administrations.invoiceFooter }).from(administrations).where(eq(administrations.id, ctx.administrationId));
+  if (!adm) throw notFound('Administratie');
+  const contact = await loadContact(tx, ctx.administrationId, inv.contactId);
+  return { basis: textBasis(contact, adm, await loadCopiedTexts(tx, ctx.administrationId, inv.creditedInvoiceId)), footer: adm.footer };
+}
+
 async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> {
   const [row] = await tx
     .select({ ...summaryColumns, notes: salesInvoices.notes, version: versionColumn })
@@ -331,6 +388,11 @@ async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> 
   }
   const open = await openAmounts(tx, ctx.administrationId, [id]);
   const { notes, version, ...summary } = row;
+  let filled: ReturnType<typeof fillDraftTexts> | null = null;
+  if (row.status === 'draft') {
+    const { basis, footer } = await loadTextBasis(tx, ctx, row);
+    filled = fillDraftTexts(row, { reference: row.reference, notes, footer, lines: lines.map((l) => l.description) }, basis, null);
+  }
   return salesInvoiceSchema.parse({
     ...toSummary(summary as SummaryRow, open),
     notes,
@@ -340,6 +402,7 @@ async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> 
     journalEntryId: entry?.id ?? null,
     pdfDocumentId: pdf?.id ?? null,
     lines,
+    ...(filled?.hasPlaceholders ? { filledTexts: { ...filled.texts, unknownPlaceholders: filled.unknown } } : {}),
   });
 }
 
@@ -402,6 +465,11 @@ export async function listSalesInvoices(ctx: Ctx, input: z.input<typeof listSale
 export async function getSalesInvoice(ctx: Ctx, id: string): Promise<SalesInvoice> {
   const iid = parseInput(z.uuid(), id);
   return read(ctx, (tx) => loadInvoice(tx, ctx, iid));
+}
+
+/** For the draft screen, which fills in the texts while they are typed. */
+export async function getDraftTextBasis(ctx: Ctx, invoice: Pick<SalesInvoice, 'contactId' | 'creditedInvoiceId'>): Promise<DraftTextBasis> {
+  return read(ctx, async (tx) => (await loadTextBasis(tx, ctx, invoice)).basis);
 }
 
 // ===== Drafts =====
@@ -518,9 +586,10 @@ export class DirectReceiptError extends ServiceError {
 }
 
 /**
- * Gives the draft its number, freezes the seller and buyer data and books the journal entry, all
- * in one transaction. A failure (closed period, missing data) rolls back the number too: no gaps. A receipt that
- * is already booked as revenue would count twice, so that is refused until `confirmDirectReceipt` is given (B123).
+ * Gives the draft its number, fills in the placeholders in its texts (B154), freezes the seller and buyer data and
+ * books the journal entry, all in one transaction. A failure (closed period, missing data) rolls back the number too:
+ * no gaps. A receipt that is already booked as revenue would count twice, so that is refused until
+ * `confirmDirectReceipt` is given (B123).
  */
 export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expectedVersion?: string; confirmDirectReceipt?: boolean }): Promise<SalesInvoice> {
   const { id, expectedVersion, confirmDirectReceipt } = parseInput(z.object({ id: z.uuid(), expectedVersion: z.string().max(50).optional(), confirmDirectReceipt: z.boolean().optional() }).strict(), input);
@@ -618,7 +687,8 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
     if (errors.length > 0) throw new FinalizationRefused('validation', errors.map((e) => e.message).join(' '), errors);
 
     const totals = invoiceTotals(coreLines, defs, creditedBefore);
-    const dueDate = inv.kind === 'credit_note' ? inv.invoiceDate : addDays(inv.invoiceDate, contact.paymentTermDays ?? adm.defaultPaymentTermDays);
+    const basis = textBasis(contact, adm, await loadCopiedTexts(tx, ctx.administrationId, inv.creditedInvoiceId));
+    const dueDate = invoiceDueDate(inv.kind as 'invoice' | 'credit_note', inv.invoiceDate, basis.paymentTermDays);
     let receiptId: string | null = null;
     if (inv.kind === 'invoice') {
       const { from, to } = directReceiptWindow({ invoiceDate: inv.invoiceDate, dueDate });
@@ -644,16 +714,27 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
     const value = await nextNumber(tx, ctx.administrationId, 'sales_invoice', invoiceSeriesKey(format, inv.invoiceDate));
     const number = formatInvoiceNumber(format, inv.invoiceDate, value);
 
+    // The placeholders are filled in for good, now that there is a number and while the lines can still change (B154).
+    const { texts } = fillDraftTexts(inv, { reference: inv.reference, notes: inv.notes, footer: adm.invoiceFooter, lines: lineRows.map((l) => l.description) }, basis, number);
+    const tooLong = textsTooLong(texts);
+    if (tooLong.length > 0) throw new FinalizationRefused('validation', tooLong.map((e) => e.message).join(' '), tooLong);
+    for (const [i, l] of lineRows.entries()) {
+      const description = texts.lines[i]!;
+      if (description !== l.description) await tx.update(salesInvoiceLines).set({ description }).where(and(eq(salesInvoiceLines.administrationId, ctx.administrationId), eq(salesInvoiceLines.id, l.id)));
+    }
+
     await tx
       .update(salesInvoices)
       .set({
         status: 'final',
         number,
         dueDate,
+        reference: texts.reference,
+        notes: texts.notes,
         subtotalCents: totals.subtotalCents,
         vatCents: totals.vatCents,
         totalCents: totals.totalCents,
-        sellerSnapshot: seller,
+        sellerSnapshot: { ...seller, invoiceFooter: texts.footer },
         buyerSnapshot: buyer,
         vatSnapshot,
         finalizedAt: new Date(),
@@ -775,7 +856,7 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
     .leftJoin(products, and(eq(products.administrationId, salesInvoiceLines.administrationId), eq(products.id, salesInvoiceLines.productId)))
     .where(and(eq(salesInvoiceLines.administrationId, ctx.administrationId), eq(salesInvoiceLines.invoiceId, id)))
     .orderBy(asc(salesInvoiceLines.position));
-  const lines = lineRows.map(({ l, code, unit }) => ({
+  let lines = lineRows.map(({ l, code, unit }) => ({
     description: l.description,
     quantityMilli: l.quantityMilli,
     unit,
@@ -788,6 +869,7 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
   let buyer: BuyerSnapshot;
   let vat: VatSnapshot;
   let amounts: { subtotalCents: number | null; vatCents: number | null; totalCents: number | null } = inv;
+  let { reference, notes } = inv;
   if (inv.status === 'final') {
     seller = inv.sellerSnapshot as SellerSnapshot;
     buyer = inv.buyerSnapshot as BuyerSnapshot;
@@ -815,6 +897,11 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
       credited,
       ...(adm.vatPeriod === 'none' ? { withoutVat: true as const } : {}),
     };
+    const basis = textBasis(contact, adm, await loadCopiedTexts(tx, ctx.administrationId, inv.creditedInvoiceId));
+    const { texts } = fillDraftTexts(inv, { reference, notes, footer: adm.invoiceFooter, lines: lines.map((l) => l.description) }, basis, null);
+    ({ reference, notes } = texts);
+    seller = { ...seller, invoiceFooter: texts.footer };
+    lines = lines.map((l, i) => ({ ...l, description: texts.lines[i]! }));
   }
   return {
     kind: inv.kind as InvoiceView['kind'],
@@ -823,8 +910,8 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
     invoiceDate: inv.invoiceDate,
     deliveryDate: inv.deliveryDate,
     dueDate: inv.dueDate,
-    reference: inv.reference,
-    notes: inv.notes,
+    reference,
+    notes,
     seller,
     buyer,
     lines,

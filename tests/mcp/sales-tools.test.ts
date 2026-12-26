@@ -1,9 +1,11 @@
 import '../helpers/storage';
 import { Client, StreamableHTTPClientTransport } from '@modelcontextprotocol/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { PLACEHOLDER_NAMES } from '../../src/core/invoice-text';
 import { closePdfBrowser } from '../../src/lib/pdf/render';
 import { TOOL_MANIFEST } from '../../src/mcp/tool-manifest';
-import { getSalesInvoicePdf } from '../../src/services/sales-invoices';
+import { updateAdministration } from '../../src/services/administration';
+import { finalizeSalesInvoice, getSalesInvoicePdf } from '../../src/services/sales-invoices';
 import { accountId, asOwner, createTenant, vatCodeId } from '../helpers/db';
 import { startAppServer } from '../helpers/http-server';
 import { completeSeller, dutchCustomer, finalInvoice } from '../helpers/sales';
@@ -160,6 +162,56 @@ describe('sales flow via MCP', () => {
     const doc = await call<{ id: string; mimeType: string; downloadUrl: string }>(client, 'get_document', { id: pdf.documentId });
     expect(doc).toMatchObject({ id: pdf.documentId, mimeType: 'application/pdf' });
     expect(doc.downloadUrl).toMatch(/\/api\/documenten\/.+&s=/);
+    await client.close();
+  });
+
+  it('placeholders in a product and a draft: kept as typed, shown filled in, and final in the end (B154)', async () => {
+    const client = await connect(A);
+    const { tools } = await client.listTools();
+    for (const name of ['create_product', 'update_product', 'create_sales_invoice_draft', 'update_sales_invoice_draft']) {
+      const tool = JSON.stringify(tools.find((t) => t.name === name));
+      for (const p of PLACEHOLDER_NAMES) expect(tool, name).toContain(`{${p}}`);
+    }
+
+    const contact = await dutchCustomer(A.ctx, { companyName: 'Hosting via MCP BV' });
+    const product = await call<{ id: string; description: string }>(client, 'create_product', {
+      name: 'Hosting',
+      description: 'Hosting {maand}',
+      unit_price_cents: 1500,
+      vat_code_id: await vatCodeId(A.administrationId, 'V21'),
+      revenue_account_id: await accountId(A.administrationId, '8000'),
+      idempotency_key: 'placeholder-product',
+    });
+    expect(product.description).toBe('Hosting {maand}');
+
+    type Draft = { id: string; reference: string | null; lines: { description: string }[]; filledTexts?: { reference: string | null; footer: string | null; lines: string[]; unknownPlaceholders: string[] } };
+    const input = { contact_id: contact.id, invoice_date: '2026-12-31', reference: '{factuurnummer} {mand}', lines: [{ product_id: product.id }], idempotency_key: 'placeholder-draft' };
+    const draft = await call<Draft>(client, 'create_sales_invoice_draft', input);
+    expect(draft).toMatchObject({
+      reference: '{factuurnummer} {mand}',
+      lines: [{ description: 'Hosting {maand}' }],
+      filledTexts: { reference: '{factuurnummer} {mand}', footer: null, lines: ['Hosting december 2026'], unknownPlaceholders: ['mand'] },
+    });
+    expect(await call<Draft>(client, 'create_sales_invoice_draft', input)).toEqual(draft);
+
+    await updateAdministration(A.ctx, { invoiceFooter: 'Zie {factuurdatum}' });
+    await call(client, 'update_sales_invoice_draft', { id: draft.id, invoice_date: '2027-01-01', reference: '{klant}', idempotency_key: 'placeholder-date' });
+    expect((await call<Draft>(client, 'get_sales_invoice', { id: draft.id })).filledTexts).toEqual({
+      reference: 'Hosting via MCP BV',
+      notes: null,
+      footer: 'Zie 01-01-2027',
+      lines: ['Hosting januari 2027'],
+      unknownPlaceholders: [],
+    });
+
+    // Finalizing is only possible in the app; MCP then reads the stored text.
+    await finalizeSalesInvoice(A.ctx, { id: draft.id });
+    const final = await call<Draft>(client, 'get_sales_invoice', { id: draft.id });
+    expect(final).toMatchObject({ status: 'final', reference: 'Hosting via MCP BV', lines: [{ description: 'Hosting januari 2027' }] });
+    expect(final).not.toHaveProperty('filledTexts');
+    const credit = await call<Draft>(client, 'create_credit_note_draft', { invoice_id: draft.id, invoice_date: '2027-03-01', idempotency_key: 'placeholder-credit' });
+    expect(credit).toMatchObject({ lines: [{ description: 'Hosting januari 2027' }], filledTexts: { lines: ['Hosting januari 2027'], footer: 'Zie 01-03-2027' } });
+    await updateAdministration(A.ctx, { invoiceFooter: null });
     await client.close();
   });
 

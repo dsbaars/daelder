@@ -53,6 +53,8 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 5. Verkoopfacturen: concept > definitief > betaald. Nummer pas bij definitief maken,
    doorlopend zonder gaten. Voldoet aan de Nederlandse factuureisen. Pdf-generatie.
    Creditfacturen.
+   Teksten mogen variabelen bevatten, zoals {maand}: ze volgen de factuurdatum en staan vast
+   zodra de factuur definitief is.
 6. Inkoop: upload van pdf of foto (ook via telefooncamera). Extractie van
    leverancier, datum, totaal, btw-bedrag en -tarief, omschrijving via de Claude API
    met een strikt schema. Gebruiker bevestigt en kiest de kostencategorie; de app

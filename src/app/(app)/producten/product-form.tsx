@@ -5,6 +5,7 @@ import { useCan } from '@/components/access-provider';
 import { ReadOnly } from '@/components/role-notice';
 import { useState, useTransition } from 'react';
 import { Field, FormError, FormSuccess } from '@/components/form-bits';
+import { PlaceholderHint } from '@/components/invoice-text';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
@@ -63,7 +64,7 @@ export function ProductForm({ product, vatCodes, withVat, accounts, revenueWord 
       <div className="flex flex-wrap items-start gap-x-5 gap-y-4 border-t border-rule pt-5">
         <Field label="Naam" htmlFor="name" className="flex-[1_1_16rem] max-w-md"><Input id="name" value={v.name} onChange={set('name')} required /></Field>
         <Field label="Eenheid" htmlFor="unit" hint="Bijvoorbeeld uur of stuk." className="w-44"><Input id="unit" value={v.unit} onChange={set('unit')} /></Field>
-        <Field label="Omschrijving" htmlFor="description" className="w-full max-w-[39rem]"><Textarea id="description" value={v.description} onChange={set('description')} /></Field>
+        <Field label="Omschrijving" htmlFor="description" className="w-full max-w-[39rem]"><Textarea id="description" value={v.description} onChange={set('description')} /><PlaceholderHint text={v.description} /></Field>
       </div>
       <div className="flex flex-col gap-4 border-t border-rule pt-4">
         <h2 className="text-lg font-semibold">Prijs en boeking</h2>

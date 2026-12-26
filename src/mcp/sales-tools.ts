@@ -1,5 +1,6 @@
 import { type McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
+import { PLACEHOLDER_NAMES } from '@/core/invoice-text';
 import { type Ctx, ServiceError } from '@/services/context';
 import { contactSchema, createContact, getContact, listContacts, updateContact } from '@/services/contacts';
 import { documentWithUrlSchema, getDocument } from '@/services/documents';
@@ -25,6 +26,7 @@ export { WRITE_TOOLS } from './tool-manifest';
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
 const idempotencyKey = z.string().min(1).max(200).describe('Unieke sleutel per bedoelde wijziging; dezelfde sleutel met dezelfde invoer geeft hetzelfde antwoord.');
 const uuid = z.uuid();
+const PLACEHOLDERS = PLACEHOLDER_NAMES.map((n) => `{${n}}`).join(', ');
 
 function requireWrite(ctx: Ctx) {
   if (!ctx.scopes?.includes('write')) throw new ServiceError('forbidden', 'insufficient_scope: deze tool vereist de scope write.');
@@ -77,10 +79,14 @@ function contactToService(a: ContactArgs) {
   return Object.fromEntries(Object.entries(out).filter(([, v]) => v !== undefined));
 }
 
+const DRAFT_TEXTS =
+  `Omschrijving, referentie en notities mogen variabelen bevatten: ${PLACEHOLDERS}. De factuurdatum bepaalt de maand, het kwartaal en het jaar, en het jaar staat er al bij: {maand} wordt januari 2026. ` +
+  'Het concept houdt de variabelen; filledTexts toont wat er komt te staan en welke namen onbekend zijn. Bij definitief maken worden ze ingevuld, ook {factuurnummer}.';
+
 const lineInput = z
   .object({
     product_id: uuid.nullable().optional().describe('Product: vult omschrijving, prijs, btw-code en omzetrekening aan.'),
-    description: z.string().max(2000).optional(),
+    description: z.string().max(2000).optional().describe('Mag variabelen bevatten, zoals {maand}.'),
     quantity_milli: z.number().int().optional().describe('Aantal in duizendsten: 1 stuk = 1000, 1,5 uur = 1500. Standaard 1000.'),
     unit_price_cents: z.number().int().optional().describe('Prijs per eenheid excl. btw in centen.'),
     vat_code_id: uuid.optional().describe('Btw-code voor verkoop (list_vat_codes). Weglaten in een administratie zonder btw-aangifte.'),
@@ -152,7 +158,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
     'get_sales_invoice',
     {
       title: 'Verkoopfactuur',
-      description: 'Een verkoopfactuur met regels, journaalpost-id en pdf-document-id (na de eerste keer renderen).',
+      description: 'Een verkoopfactuur met regels, journaalpost-id en pdf-document-id (na de eerste keer renderen). Staan er bij een concept variabelen zoals {maand} in de teksten, dan toont filledTexts wat er komt te staan.',
       inputSchema: z.object({ id: uuid }).strict(),
       outputSchema: salesInvoiceSchema,
       annotations: readOnly,
@@ -209,7 +215,7 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
 
   const productFields = {
     name: z.string().min(1).max(200),
-    description: z.string().max(2000).nullable().optional(),
+    description: z.string().max(2000).nullable().optional().describe(`Komt op de factuurregel. Variabelen worden op de factuur ingevuld op basis van de factuurdatum: ${PLACEHOLDERS}.`),
     unit: z.string().max(20).nullable().optional(),
     unit_price_cents: z.number().int().describe('Prijs per eenheid excl. btw in centen.'),
     vat_code_id: uuid.optional().describe('Btw-code voor verkoop. Verplicht, behalve in een administratie zonder btw-aangifte: laat hem daar weg.'),
@@ -274,14 +280,14 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
     'create_sales_invoice_draft',
     {
       title: 'Factuurconcept maken',
-      description: 'Maakt een conceptfactuur. Een concept heeft geen nummer en boekt niets; definitief maken kan alleen in de app.',
+      description: 'Maakt een conceptfactuur. Een concept heeft geen nummer en boekt niets; definitief maken kan alleen in de app. ' + DRAFT_TEXTS,
       inputSchema: z
         .object({
           contact_id: uuid,
           invoice_date: z.iso.date().optional().describe('Factuurdatum (jjjj-mm-dd), standaard vandaag.'),
           delivery_date: z.iso.date().nullable().optional(),
-          reference: z.string().max(200).nullable().optional(),
-          notes: z.string().max(2000).nullable().optional(),
+          reference: z.string().max(200).nullable().optional().describe('Mag variabelen bevatten, zoals {maand}.'),
+          notes: z.string().max(2000).nullable().optional().describe('Mag variabelen bevatten, zoals {maand}.'),
           lines: z.array(lineInput).max(200).default([]),
           idempotency_key: idempotencyKey,
         })
@@ -308,15 +314,15 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
     'update_sales_invoice_draft',
     {
       title: 'Factuurconcept wijzigen',
-      description: 'Wijzigt een conceptfactuur; lines vervangt alle regels. Velden die je weglaat, blijven staan. Een definitieve factuur kan niet worden gewijzigd.',
+      description: 'Wijzigt een conceptfactuur; lines vervangt alle regels. Velden die je weglaat, blijven staan. Een definitieve factuur kan niet worden gewijzigd. ' + DRAFT_TEXTS,
       inputSchema: z
         .object({
           id: uuid,
           contact_id: uuid.optional(),
           invoice_date: z.iso.date().optional(),
           delivery_date: z.iso.date().nullable().optional(),
-          reference: z.string().max(200).nullable().optional(),
-          notes: z.string().max(2000).nullable().optional(),
+          reference: z.string().max(200).nullable().optional().describe('Mag variabelen bevatten, zoals {maand}.'),
+          notes: z.string().max(2000).nullable().optional().describe('Mag variabelen bevatten, zoals {maand}.'),
           lines: z.array(lineInput).max(200).optional(),
           expected_version: z.string().max(50).optional().describe('version uit get_sales_invoice: weigert als het concept daarna is gewijzigd.'),
           idempotency_key: idempotencyKey,

@@ -10,6 +10,8 @@ import * as closing from '../../src/services/closing';
 import * as contacts from '../../src/services/contacts';
 import { ServiceError } from '../../src/services/context';
 import { requestExport } from '../../src/services/export';
+import { restoreEmailText, sendTestEmail, updateEmailText } from '../../src/services/email-settings';
+import { sendInvoiceEmail } from '../../src/services/invoice-emails';
 import * as journal from '../../src/services/journal';
 import * as accounts from '../../src/services/ledger-accounts';
 import * as ledgerImport from '../../src/services/ledger-import';
@@ -106,6 +108,11 @@ const CALLS: Record<Action, (p: Person) => Promise<unknown>> = {
   'manual_entry.reverse': ({ ctx }) => manual.reverseManualEntry(ctx, { id: id(), date: '2026-06-01' }),
   'journal_entry.post': ({ ctx }) => journal.postJournalEntry(ctx, { date: '2026-06-01', description: 'Post', lines: LINES() }),
   'journal_entry.reverse': ({ ctx }) => journal.reverseJournalEntry(ctx, { entryId: id(), date: '2026-06-01' }),
+  'invoice_email.send': ({ ctx }) => sendInvoiceEmail(ctx, { invoiceId, kind: 'invoice', recipient: 'klant@example.com', subject: 'x', body: 'x', sequenceNo: 1, openCents: 0 }),
+  'email_text.update': ({ ctx }) => updateEmailText(ctx, { kind: 'invoice', subject: 'Factuur', body: 'Tekst' }),
+  'email_text.restore': ({ ctx }) => restoreEmailText(ctx, { kind: 'invoice' }),
+  // Email is off here, so nothing goes out.
+  'email.send_test': ({ ctx }) => sendTestEmail(ctx),
   'vat_quarter.close': ({ ctx }) => closing.closeVatQuarter(ctx, { year: 2024, quarter: 1 }),
   'vat_return.set_filed_on': ({ ctx }) => closing.setVatReturnFiledOn(ctx, { vatReturnId: id(), filedOn: '2026-06-01' }),
   'fiscal_year.close': ({ ctx }) => closing.closeFiscalYear(ctx, { year: 2023 }),

@@ -918,3 +918,73 @@ export const ledgerImports = pgTable(
     foreignKey({ name: 'ledger_imports_document_fk', columns: [t.administrationId, t.documentId], foreignColumns: [documents.administrationId, documents.id] }),
   ],
 );
+
+// ===== Emailing invoices (0022_invoice_emails.sql) =====
+
+/**
+ * What was emailed about a final invoice: saved as "sending" before it goes out, and given one result after it. A
+ * trigger refuses every other change. "sent" is accepted by the mail server, which is not the same as delivered.
+ */
+export const invoiceEmails = pgTable(
+  'invoice_emails',
+  {
+    id: id(),
+    administrationId: administrationId(),
+    salesInvoiceId: uuid('sales_invoice_id').notNull(),
+    /** Counts per invoice: whoever sends says which number it will be, so two screens cannot both send it. */
+    sequenceNo: integer('sequence_no').notNull(),
+    kind: text('kind').notNull(),
+    language: text('language').notNull(),
+    recipient: text('recipient').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    /** The stored PDF that went along; null for a payment confirmation and an imported invoice. */
+    documentId: uuid('document_id'),
+    /** What was open at that moment. */
+    openCents: money('open_cents').notNull(),
+    status: text('status').notNull().default('sending'),
+    failure: text('failure'),
+    createdByUserId: text('created_by_user_id').notNull(),
+    createdAt: createdAt(),
+    finishedAt: timestamp('finished_at', { withTimezone: true }),
+  },
+  (t) => [
+    unique('invoice_emails_administration_id_id_key').on(t.administrationId, t.id),
+    unique('invoice_emails_sequence_key').on(t.administrationId, t.salesInvoiceId, t.sequenceNo),
+    uniqueIndex('invoice_emails_one_sending').on(t.administrationId, t.salesInvoiceId).where(sql`${t.status} = 'sending'`),
+    foreignKey({ name: 'invoice_emails_sales_invoice_fk', columns: [t.administrationId, t.salesInvoiceId], foreignColumns: [salesInvoices.administrationId, salesInvoices.id] }),
+    foreignKey({ name: 'invoice_emails_document_fk', columns: [t.administrationId, t.documentId], foreignColumns: [documents.administrationId, documents.id] }),
+    check('invoice_emails_sequence_check', sql`${t.sequenceNo} >= 1`),
+    check('invoice_emails_kind_check', sql`${t.kind} in ('invoice', 'credit_note', 'reminder_first', 'reminder_second', 'reminder_final', 'payment_confirmation')`),
+    check('invoice_emails_language_check', sql`${t.language} ~ '^[a-z]{2}$'`),
+    check('invoice_emails_recipient_check', sql`length(${t.recipient}) between 3 and 254 and ${t.recipient} !~ '[[:space:][:cntrl:],;<>]'`),
+    check('invoice_emails_subject_check', sql`length(btrim(${t.subject})) between 1 and 200 and ${t.subject} !~ '[[:cntrl:]]'`),
+    check('invoice_emails_body_check', sql`length(btrim(${t.body})) between 1 and 5000`),
+    check('invoice_emails_status_check', sql`${t.status} in ('sending', 'sent', 'failed', 'unknown')`),
+    check('invoice_emails_failure_check', sql`${t.failure} is null or ${t.failure} in ('connection', 'tls', 'login', 'sender', 'recipient', 'message', 'program', 'interrupted')`),
+    check('invoice_emails_status_fields_check', sql`(${t.status} = 'sending') = (${t.finishedAt} is null) and (${t.status} in ('failed', 'unknown')) = (${t.failure} is not null)`),
+  ],
+);
+
+/** The own text of an administration for one kind of email. Without a row the default of src/core/invoice-email.ts is used. */
+export const emailTexts = pgTable(
+  'email_texts',
+  {
+    id: id(),
+    administrationId: administrationId(),
+    kind: text('kind').notNull(),
+    /** Only `nl` for now (issue #40). */
+    language: text('language').notNull(),
+    subject: text('subject').notNull(),
+    body: text('body').notNull(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('email_texts_administration_id_id_key').on(t.administrationId, t.id),
+    unique('email_texts_kind_language_key').on(t.administrationId, t.kind, t.language),
+    check('email_texts_kind_check', sql`${t.kind} in ('invoice', 'credit_note', 'reminder_first', 'reminder_second', 'reminder_final', 'payment_confirmation')`),
+    check('email_texts_language_check', sql`${t.language} ~ '^[a-z]{2}$'`),
+    check('email_texts_subject_check', sql`length(btrim(${t.subject})) between 1 and 200 and ${t.subject} !~ '[[:cntrl:]]'`),
+    check('email_texts_body_check', sql`length(btrim(${t.body})) between 1 and 5000`),
+  ],
+);

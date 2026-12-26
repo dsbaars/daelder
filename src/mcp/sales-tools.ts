@@ -7,10 +7,11 @@ import { createProduct, listProducts, productSchema, updateProduct } from '@/ser
 import {
   createCreditNoteDraft,
   createSalesInvoiceDraft,
-  getSalesInvoice,
+  getSalesInvoiceWithEmails,
   listSalesInvoices,
   salesInvoiceSchema,
   salesInvoiceSummarySchema,
+  salesInvoiceWithEmailsSchema,
   updateSalesInvoiceDraft,
 } from '@/services/sales-invoices';
 import { page, readOnly, run } from './server';
@@ -152,12 +153,12 @@ export function registerSalesTools(server: McpServer, ctx: Ctx): void {
     'get_sales_invoice',
     {
       title: 'Verkoopfactuur',
-      description: 'Een verkoopfactuur met regels, journaalpost-id en pdf-document-id (na de eerste keer renderen).',
+      description: 'Een verkoopfactuur met regels, journaalpost-id, pdf-document-id (na de eerste keer renderen) en de e-mails die er vanuit de app over zijn verstuurd.',
       inputSchema: z.object({ id: uuid }).strict(),
-      outputSchema: salesInvoiceSchema,
+      outputSchema: salesInvoiceWithEmailsSchema,
       annotations: readOnly,
     },
-    (a) => run(() => getSalesInvoice(ctx, a.id)),
+    (a) => run(() => getSalesInvoiceWithEmails(ctx, a.id)),
   );
 
   server.registerTool(

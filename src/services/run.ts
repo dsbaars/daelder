@@ -9,6 +9,9 @@ import { type Ctx, NOT_SET_UP, RECENT_SIGN_IN_NEEDED, type ResolvedCtx, ServiceE
 import { type Action, can, refusal } from './permissions';
 
 const TRIGGER_MESSAGES: [RegExp, string][] = [
+  // Emailing invoices (0022_invoice_emails.sql); before the generic patterns below.
+  [/invoice email (cannot be (changed|deleted)|is fixed|starts as sending)/, 'Een verstuurde e-mail kan niet meer worden gewijzigd of verwijderd.'],
+  [/invoice email needs a final document|attachment of an invoice email/, 'Deze e-mail past niet bij het stuk.'],
   // Phase 15 (0021_foundation_or_association.sql); before the generic patterns below.
   [/foundation or association has no private booking/, 'Een stichting of vereniging heeft geen privé.'],
   [/account for advances needs a person/, 'Geef op wie dit heeft voorgeschoten.'],

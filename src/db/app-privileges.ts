@@ -50,6 +50,9 @@ export const APP_PRIVILEGES: Record<string, Privilege[]> = {
   // Phase 14: the division of the result is fixed with its year closing
   partners: NO_DELETE,
   profit_distributions: APPEND_ONLY,
+  // Emailing invoices (0022): a trigger lets an email get its result once and change nothing else
+  invoice_emails: NO_DELETE,
+  email_texts: FULL,
 };
 
 /** Tables that may never get UPDATE or DELETE for the app role, whatever the spec above says. */

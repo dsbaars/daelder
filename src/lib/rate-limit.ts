@@ -25,6 +25,12 @@ export const LIMITS = {
   uploadUser: { max: 300, windowMs: 10 * 60_000 },
   /** Exports, per user: each one is kept, and one with all documents is large. */
   exportUser: { max: 30, windowMs: 60 * 60_000 },
+  /** Emails about invoices, per user: enough for a large round of reminders, not for a mailing. */
+  emailUser: { max: 100, windowMs: 60 * 60_000 },
+  /** Emails about invoices, per administration. */
+  emailDay: { max: 500, windowMs: 24 * 60 * 60_000 },
+  /** Test emails, per user. */
+  emailTest: { max: 10, windowMs: 60 * 60_000 },
   /** Large requests to a page (server actions), per address: each one costs a session lookup. */
   largeRequest: { max: 600, windowMs: 10 * 60_000 },
   /** Receipts read by the language model, per administration: these cost money. */

@@ -538,6 +538,18 @@ export async function listOpenItems(ctx: Ctx, input: z.input<typeof listOpenItem
   });
 }
 
+/** The sales invoices of which the due date has passed and an amount is open, the oldest due date first; and until when payments are known. */
+export async function loadOverdueSales(tx: Tx, ctx: Ctx): Promise<{ items: OpenItemView[]; lastTransactionDate: string | null; unprocessedCount: number }> {
+  const { views } = await openItemViews(tx, ctx, await loadBooks(tx, ctx.administrationId), undefined);
+  const [last] = await tx.select({ date: sql<string | null>`max(${bankTransactions.bookingDate})::text` }).from(bankTransactions).where(eq(bankTransactions.administrationId, ctx.administrationId));
+  return {
+    // The total of a credit note is negative; what is open on one was paid back twice, not paid late.
+    items: views.filter((v) => v.kind === 'sales_invoice' && v.daysOverdue > 0 && (v.documentTotalCents ?? 0) >= 0).sort((a, b) => b.daysOverdue - a.daysOverdue),
+    lastTransactionDate: last?.date ?? null,
+    unprocessedCount: (await loadWorkCounts(tx, ctx)).unprocessedCount,
+  };
+}
+
 // ===== Ledger account statement =====
 
 export const ledgerStatementInput = periodInput

@@ -37,6 +37,7 @@ import { getStorage } from '@/lib/storage';
 import { type Ctx, ServiceError, notFound } from './context';
 import { closedPeriods, directlyBooked, ibansOf } from './direct-payments';
 import { storeDocument } from './documents';
+import { invoiceEmailSchema, loadInvoiceEmails } from './invoice-email-history';
 import { mutate, parseInput, read } from './run';
 import { checkCodeFits, loadVatPeriod, noVatCode } from './vat-period';
 
@@ -93,6 +94,11 @@ export const salesInvoiceSchema = salesInvoiceSummarySchema.extend({
   lines: z.array(salesInvoiceLineSchema),
 });
 export type SalesInvoice = z.infer<typeof salesInvoiceSchema>;
+
+/** One invoice with what was emailed about it (B174). */
+export const salesInvoiceWithEmailsSchema = salesInvoiceSchema.extend({
+  emails: z.array(invoiceEmailSchema).describe('Wat vanuit de app over dit stuk is gemaild, nieuwste eerst. Versturen kan alleen in de app zelf.'),
+});
 
 const idempotencyKey = z.string().min(1).max(200).optional();
 const optionalText = (max: number) => z.string().trim().max(max).transform((s) => (s === '' ? null : s)).nullable().optional();
@@ -291,7 +297,7 @@ function toSummary(r: SummaryRow, open: Map<string, number>): SalesInvoiceSummar
   });
 }
 
-async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> {
+export async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> {
   const [row] = await tx
     .select({ ...summaryColumns, notes: salesInvoices.notes, version: versionColumn })
     .from(salesInvoices)
@@ -402,6 +408,12 @@ export async function listSalesInvoices(ctx: Ctx, input: z.input<typeof listSale
 export async function getSalesInvoice(ctx: Ctx, id: string): Promise<SalesInvoice> {
   const iid = parseInput(z.uuid(), id);
   return read(ctx, (tx) => loadInvoice(tx, ctx, iid));
+}
+
+/** The invoice with what was emailed about it, but not the text of the emails: for MCP clients. */
+export async function getSalesInvoiceWithEmails(ctx: Ctx, id: string): Promise<z.infer<typeof salesInvoiceWithEmailsSchema>> {
+  const iid = parseInput(z.uuid(), id);
+  return read(ctx, async (tx) => ({ ...(await loadInvoice(tx, ctx, iid)), emails: (await loadInvoiceEmails(tx, ctx, iid)).map((e) => invoiceEmailSchema.parse(e)) }));
 }
 
 // ===== Drafts =====

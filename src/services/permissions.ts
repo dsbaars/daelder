@@ -55,6 +55,8 @@ export const PERMISSIONS = {
   'manual_entry.reverse': 'bookkeeper',
   'journal_entry.post': 'bookkeeper',
   'journal_entry.reverse': 'bookkeeper',
+  // Emailing a final invoice, a reminder or a payment confirmation (B173)
+  'invoice_email.send': 'bookkeeper',
   // Closing and importing an auditfile
   'vat_quarter.close': 'bookkeeper',
   'vat_return.set_filed_on': 'bookkeeper',
@@ -78,6 +80,10 @@ export const PERMISSIONS = {
   'administration.onboard': 'owner',
   // The partners of a vof or maatschap and their percentages; dividing a result is part of fiscal_year.close
   'partner.update': 'owner',
+  // The texts of the emails, and the test email
+  'email_text.update': 'owner',
+  'email_text.restore': 'owner',
+  'email.send_test': 'owner',
   // Who has access
   'member.invite': 'owner',
   'member.revoke_invitation': 'owner',

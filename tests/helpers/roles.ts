@@ -21,9 +21,11 @@ const LINES: Record<string, Action[]> = {
     'booking_rule.create', 'booking_rule.update', 'booking_rule.delete',
   ],
   'Facturen en memoriaal definitief maken': ['sales_invoice.finalize', 'manual_entry.post', 'manual_entry.reverse', 'journal_entry.post', 'journal_entry.reverse'],
+  'Facturen, herinneringen en betaalbevestigingen mailen': ['invoice_email.send'],
   'Kwartaal en jaar afsluiten, auditfile importeren': ['vat_quarter.close', 'vat_return.set_filed_on', 'fiscal_year.close', 'ledger_file.upload', 'ledger_import.confirm'],
   'Grootboekschema en btw-codes': ['ledger_account.create', 'ledger_account.update', 'ledger_account.delete', 'vat_code.create', 'vat_code.update', 'bank_account.create', 'bank_account.update'],
   'Bedrijfsgegevens, IBAN, logo, factuurnummering, onboarding': ['administration.update', 'administration.upload_logo', 'administration.remove_logo', 'administration.invoice_numbering', 'administration.onboard', 'partner.update'],
+  'Teksten van e-mails wijzigen, testmail': ['email_text.update', 'email_text.restore', 'email.send_test'],
   'Mensen uitnodigen, rol wijzigen, toegang intrekken': ['member.invite', 'member.revoke_invitation', 'member.change_role', 'member.remove'],
 };
 

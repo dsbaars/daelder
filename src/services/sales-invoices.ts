@@ -195,7 +195,7 @@ async function resolveLines(tx: Tx, administrationId: string, contact: typeof co
     return {
       position: i + 1,
       productId: product?.id ?? null,
-      description: l.description ?? product?.name ?? '',
+      description: l.description ?? (product?.description?.trim() || product?.name) ?? '',
       quantityMilli: l.quantityMilli,
       unitPriceCents,
       lineTotalCents: lineTotalCents(l.quantityMilli, unitPriceCents),

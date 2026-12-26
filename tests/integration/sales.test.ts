@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { closePdfBrowser } from '../../src/lib/pdf/render';
 import { ServiceError } from '../../src/services/context';
 import { getJournalEntry, reverseJournalEntry } from '../../src/services/journal';
+import { createProduct } from '../../src/services/products';
 import {
   createCreditNoteDraft,
   deleteSalesInvoiceDraft,
@@ -168,6 +169,15 @@ describe('immutability in the database (as the app role)', () => {
     const saved = await updateSalesInvoiceDraft(T.ctx, { id: opened.id, reference: 'nieuw scherm', expectedVersion: newer.version });
     expect(saved).toMatchObject({ deliveryDate: '2026-06-10', reference: 'nieuw scherm' });
     expect((await finalizeSalesInvoice(T.ctx, { id: opened.id, expectedVersion: saved.version })).status).toBe('final');
+  });
+
+  it('a line gets the description of its product, or the name of a product without one', async () => {
+    const product = { unitPriceCents: 1000, vatCodeId: await vatCodeId(T.administrationId, 'V21'), revenueAccountId: await accountId(T.administrationId, '8000') };
+    const described = await createProduct(T.ctx, { ...product, name: 'Hosting', description: 'Hosting van je website' });
+    const named = await createProduct(T.ctx, { ...product, name: 'Domeinnaam' });
+    const d = await draft(T.ctx, (await dutchCustomer(T.ctx, { companyName: 'Producten' })).id);
+    const u = await updateSalesInvoiceDraft(T.ctx, { id: d.id, lines: [{ productId: described.id }, { productId: named.id }, { productId: described.id, description: 'Eigen tekst' }] });
+    expect(u.lines.map((l) => l.description)).toEqual(['Hosting van je website', 'Domeinnaam', 'Eigen tekst']);
   });
 
   it('a draft can be edited and deleted', async () => {

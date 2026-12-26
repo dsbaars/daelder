@@ -49,6 +49,8 @@ de actuele documentatie. Fiscale keuzes met bron staan in docs/beslissingen.md
 - [x] Fase 15: stichting en vereniging (26-12-2026). Afwijkingen staan onder "Fase 15: stichting en vereniging" in paragraaf 9: een
   voorgeschoten bon is een schuld per persoon op rekening 1650, er zijn geen nieuwe MCP-tools, wie iets aan een reserve of fonds
   toevoegt boekt dat zelf (B148), en migratie 0021. De boekhoud-reviewer heeft geen open bevindingen.
+- [x] Overstappen zonder auditfile (issue #36, 27-12-2026): beginbalans en openstaande facturen uit UBL. Keuzes en wat er niet in
+  zit staan onder "Overstappen zonder auditfile" in paragraaf 9 (B159-B166, O30, migratie 0022).
 
 Fase 8 t/m 15 zijn uitgewerkt op 24-12-2026, met een goal-prompt per fase, onder "Fase 8 t/m 15" in paragraaf 9.
 
@@ -443,9 +445,11 @@ vermogen; daarna volgt het volledige slot.
 `profit_share_ppm` (het percentage van dat moment). Ontstaat in de transactie van de afsluiting en verandert nooit. Bij het
 vastleggen is de som precies het resultaat en krijgt elke vennoot in de afsluitpost precies dat deel (B141).
 
-**ledger_imports**: `document_id`, `format` (`xaf_3_2`, `xaf_4_0`), `fiscal_year`,
+**ledger_imports**: `document_id`, `format` (`xaf_3_2`, `xaf_4_0`, `opening_balance`), `fiscal_year`,
 `period_start`, `period_end`, `account_mapping`, `vat_code_mapping` (jsonb),
-`entry_count`. Uniek per administratie en boekjaar.
+`entry_count`. Een per administratie. Bij `opening_balance` (B159) is er geen document en is de periode het
+kalenderjaar voor de start; de boeking zelf staat op de dag erna. Een verkoopfactuur uit zo'n start wijst met
+`sales_invoices.source_document_id` naar haar UBL-bestand (documentsoort `ubl_invoice`).
 
 ## 6. Standaard grootboekschema
 
@@ -641,7 +645,7 @@ creditfactuur is daardoor exact het spiegelbeeld van het origineel.
 | 14 | `list_partners`, `get_partner_capital` | |
 
 Niet via MCP: factuur definitief maken, memoriaal definitief maken, periode of jaar
-afsluiten, XAF-import, alles wat verwijdert, instellingen, grootboekschema en
+afsluiten, XAF-import, beginnen met een beginbalans, alles wat verwijdert, instellingen, grootboekschema en
 btw-codes wijzigen, mensen en rollen beheren.
 
 ## 9. Fases
@@ -1499,7 +1503,7 @@ ondernemers alles door hun boekhouder laten doen (B80).
 | Contacten, producten, concepten, bonnen en bankbestanden uploaden | ja | ja | ja | nee |
 | Bonnen en banktransacties boeken en tegenboeken, boekingsregels | ja | ja | nee | nee |
 | Facturen en memoriaal definitief maken | ja | ja | nee | nee |
-| Kwartaal en jaar afsluiten, auditfile importeren | ja | ja | nee | nee |
+| Kwartaal en jaar afsluiten, auditfile importeren, beginbalans boeken | ja | ja | nee | nee |
 | Grootboekschema en btw-codes | ja | ja | nee | nee |
 | Bedrijfsgegevens, IBAN, logo, factuurnummering, onboarding | ja | nee | nee | nee |
 | Mensen uitnodigen, rol wijzigen, toegang intrekken | ja | nee | nee | nee |
@@ -1660,6 +1664,28 @@ Uitgevoerd (26-12-2026), met deze afwijkingen en keuzes (B145-B151, open vragen 
 ```text
 /goal Fase 15 uit PLAN.md is af: een stichting zonder btw en een vereniging met btw werken van onboarding tot jaarafsluiting in de UI en via MCP, het resultaat gaat naar het vrije vermogen terwijl bestemmingsreserves en fondsen blijven staan, privé boeken is onmogelijk, een voorgeschoten bon staat als schuld op de balans, en de staat van baten en lasten en de balans kloppen met met de hand uitgerekende testadministraties in tests/fixtures/verwacht. Andere rechtsvormen geven dezelfde cijfers als ervoor. De boekhoud-reviewer heeft geen open bevindingen meer. De updatetest slaagt vanaf elke uitgebrachte versie. Bewijs: pnpm typecheck, pnpm lint, pnpm test en pnpm test:e2e tonen exit 0 in dit gesprek en fase 15 is afgevinkt in PLAN.md. Van de bestaande tests zijn alleen de regels aangepast die het plan bij fase 15 noemt. Of stop na 40 beurten en vat samen wat nog open staat.
 ```
+
+### Overstappen zonder auditfile (issue #36)
+
+SPEC.md, punt 14. Buiten scope: betaalde facturen, eerdere jaren, halverwege een jaar overstappen, UBL maken of versturen, Peppol,
+inkoopfacturen in UBL bij het dagelijks gebruik en contactlijsten.
+
+Uitgevoerd (27-12-2026), met deze keuzes (B159-B166, open vraag O30, migratie 0022):
+
+- **Vier stappen** onder Instellingen, Boekhouding importeren: beginbalans, verkoopfacturen, inkoopfacturen, controleren en boeken.
+  Er wordt pas geboekt na de bevestiging, in een transactie. Wat is ingevuld blijft staan bij een fout en na opnieuw laden, in het
+  tabblad van de browser.
+- **Dezelfde rij als de XAF-import** (`ledger_imports`), zodat een administratie een keer begint en alle bestaande controles gelden.
+  Migratie 0022 voegt er regels voor deze bron aan toe; voor een auditfile verandert er niets.
+- **De btw per tarief blijft bewaard** op een verkoopfactuur, dus een latere creditfactuur wordt per btw-code gecontroleerd (B162).
+  Een openstaande post uit een auditfile heeft dat niet; daar blijft de knop voor een creditfactuur weg.
+- **Creditfacturen** worden genoemd en uitgelegd, niet overgenomen (B163). Een verschil op Debiteuren of Crediteuren blijft staan
+  nadat de gebruiker precies dat bedrag bevestigt.
+- **Niet via MCP**, zoals de XAF-import. De facturen zelf zijn er daarna wel te lezen.
+- **Aangepaste bestaande tests:** de rollentest kreeg er twee acties bij en de naam van een rij in de rollentabel veranderde.
+- **Tests:** core `ubl` en `opening-balance`; integratie `opening-balance` (met de hand uitgerekend in
+  `tests/fixtures/verwacht/beginbalans-ubl.json`), `opening-balance-rules` (weigeringen en elke rechtsvorm),
+  `opening-balance-database` (de database als app-rol) en `zip-reader`; e2e `opening-balance`.
 
 ## 10. Risico's
 

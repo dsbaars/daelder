@@ -90,7 +90,7 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
     btw-overzicht, rapporten, open posten, grootboekrekeningen. Schrijven:
     factuurconcept, contact, bon uploaden, bankbestand importeren, transactie boeken,
     boekingsregel. Niet via MCP: factuur definitief maken, periode afsluiten
-    of heropenen, verwijderen, instellingen, mensen en rollen beheren. Elke mutatie komt in een audit log met bron (ui/mcp);
+    of heropenen, beginnen met een auditfile of beginbalans, verwijderen, instellingen, mensen en rollen beheren. Elke mutatie komt in een audit log met bron (ui/mcp);
     write-tools accepteren een idempotency key.
 13. Toegang voor anderen: de eigenaar nodigt per administratie iemand uit met een link (7 dagen
     geldig, een keer te gebruiken, in te trekken; de app verstuurt geen e-mail), wijzigt de rol en
@@ -98,9 +98,14 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
     en niet de toegang van anderen), Klaarzetten (concepten en uploaden, niet boeken) en Alleen lezen
     (alles bekijken en exporteren). De rechten gelden in de UI en via MCP; de laatste eigenaar kan
     niet weg. Iedereen met toegang ziet wie wat deed. Wie bij meer administraties hoort, wisselt daartussen.
+14. Overstappen, aan het begin van een boekjaar en een keer per administratie: met een auditfile (XAF),
+    of zonder auditfile met een beginbalans per rekening. Daarbij komen de openstaande facturen uit
+    UBL-bestanden (los of in een zip), en inkoopfacturen kunnen ook worden ingevuld. Ze tellen niet
+    mee in het resultaat en niet in een btw-aangifte. Daelder leest UBL alleen hiervoor.
 
 ## Buiten scope v1
-PSD2-bankkoppeling, btw-aangifte indienen via Digipoort, Peppol/UBL, offertes,
+PSD2-bankkoppeling, btw-aangifte indienen via Digipoort, Peppol, UBL maken of versturen,
+inkoopfacturen in UBL bij het dagelijks gebruik, offertes,
 periodieke facturen, herinneringen, urenregistratie, activa/afschrijvingen,
 ICP-opgave, publieke aanmelding, abonnementen en billing, online betalen.
 Voor de bv: salarisadministratie, aangiften vennootschapsbelasting, dividendbelasting en

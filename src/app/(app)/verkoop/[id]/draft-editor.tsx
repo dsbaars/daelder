@@ -15,6 +15,7 @@ import { Label } from '@/components/ui/label';
 import { NativeSelect } from '@/components/ui/native-select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Textarea } from '@/components/ui/textarea';
+import { LANGUAGES, LANGUAGE_CODES, type Language } from '@/core/languages';
 import { formatEuro, parseEuro, sumCents } from '@/core/money';
 import { formatQuantity, invoiceTotals, lineTotalCents, parseQuantityMilli, signedAmount } from '@/core/sales-invoice';
 import { vatCodeMap } from '@/core/vat';
@@ -49,6 +50,7 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
   const [deliveryDate, setDeliveryDate] = useState(invoice.deliveryDate ?? '');
   const [reference, setReference] = useState(invoice.reference ?? '');
   const [notes, setNotes] = useState(invoice.notes ?? '');
+  const [language, setLanguage] = useState(invoice.language);
   const [lines, setLines] = useState<LineValues[]>(
     invoice.lines.map((l) => ({
       productId: l.productId ?? '',
@@ -102,7 +104,7 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
     }
   }, [lines, defs, codeById, invoice.creditedBefore, withVat]);
 
-  const values = (): DraftValues => ({ invoiceDate, deliveryDate, reference, notes, lines });
+  const values = (): DraftValues => ({ invoiceDate, deliveryDate, reference, notes, language, lines });
   const setLine = (i: number, patch: Partial<LineValues>) => setLines((p) => p.map((l, j) => (j === i ? { ...l, ...patch } : l)));
 
   function pickProduct(i: number, productId: string) {
@@ -185,6 +187,11 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
         <Field label="Factuurdatum" htmlFor="invoiceDate" className="flex-[1_1_9rem]"><Input id="invoiceDate" type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} /></Field>
         <Field label="Leverdatum" htmlFor="deliveryDate" className="flex-[1_1_9rem]"><Input id="deliveryDate" type="date" value={deliveryDate} onChange={(e) => setDeliveryDate(e.target.value)} /></Field>
         <Field label="Referentie" htmlFor="reference" className="flex-[2_1_14rem]"><Input id="reference" value={reference} onChange={(e) => setReference(e.target.value)} /></Field>
+        <Field label="Taal van de factuur" htmlFor="language" className="flex-[1_1_9rem]">
+          <NativeSelect id="language" value={language} onChange={(e) => setLanguage(e.target.value as Language)}>
+            {LANGUAGE_CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name}</option>)}
+          </NativeSelect>
+        </Field>
         <Field label="Notities" htmlFor="notes" className="flex-[3_1_18rem]"><Textarea id="notes" className="min-h-10" rows={1} value={notes} onChange={(e) => setNotes(e.target.value)} /></Field>
       </div>
 

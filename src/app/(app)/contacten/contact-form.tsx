@@ -9,6 +9,7 @@ import { Button } from '@/components/ui/button';
 import { Choice } from '@/components/ui/choice';
 import { Input } from '@/components/ui/input';
 import { NativeSelect } from '@/components/ui/native-select';
+import { DEFAULT_LANGUAGE, LANGUAGES, LANGUAGE_CODES } from '@/core/languages';
 import type { ErrorDetail } from '@/lib/action';
 import type { Contact } from '@/services/contacts';
 import type { VatCode } from '@/services/vat-codes';
@@ -40,6 +41,7 @@ export function ContactForm({ contact, vatCodes, withVat }: { contact?: Contact;
     vatId: contact?.vatId ?? '',
     paymentTermDays: contact?.paymentTermDays === null || contact?.paymentTermDays === undefined ? '' : String(contact.paymentTermDays),
     defaultSalesVatCodeId: contact?.defaultSalesVatCodeId ?? '',
+    language: contact?.language ?? DEFAULT_LANGUAGE,
     externalRef: contact?.externalRef ?? '',
   });
   const [archived, setArchived] = useState(contact?.archived ?? false);
@@ -114,6 +116,11 @@ export function ContactForm({ contact, vatCodes, withVat }: { contact?: Contact;
             </NativeSelect>
           </Field>
         )}
+        <Field label="Taal van facturen" htmlFor="language" className="w-64 max-w-full" hint="Nieuwe facturen krijgen deze taal. De app kiest geen taal op basis van het land.">
+          <NativeSelect id="language" value={v.language} onChange={set('language')}>
+            {LANGUAGE_CODES.map((l) => <option key={l} value={l}>{LANGUAGES[l].name}</option>)}
+          </NativeSelect>
+        </Field>
       </Section>
       </ReadOnly>
       <div className="flex flex-col gap-3 border-t border-rule pt-5">

@@ -3,6 +3,7 @@ import { Money } from '@/components/money';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { LANGUAGES } from '@/core/languages';
 import { formatDateNl, formatQuantity, signedAmount } from '@/core/sales-invoice';
 import { allLedgerAccounts } from '@/lib/lookups';
 import { sessionCan } from '@/lib/session';
@@ -50,6 +51,7 @@ export async function FinalView({ ctx, invoice }: { ctx: Ctx; invoice: SalesInvo
         <div><dt className="text-muted-foreground">Leverdatum</dt><dd>{invoice.deliveryDate ? formatDateNl(invoice.deliveryDate) : '-'}</dd></div>
         <div><dt className="text-muted-foreground">Vervaldatum</dt><dd className={overdue ? 'text-destructive' : undefined}>{invoice.dueDate ? formatDateNl(invoice.dueDate) : '-'}</dd></div>
         <div><dt className="text-muted-foreground">Referentie</dt><dd>{invoice.reference ?? '-'}</dd></div>
+        {!imported && <div><dt className="text-muted-foreground">Taal van de factuur</dt><dd>{LANGUAGES[invoice.language].name}</dd></div>}
         {invoice.notes && <div className="col-span-2 @2xl/main:col-span-4"><dt className="text-muted-foreground">Notities</dt><dd className="whitespace-pre-line">{invoice.notes}</dd></div>}
       </dl>
 

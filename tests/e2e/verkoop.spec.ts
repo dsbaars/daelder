@@ -1,4 +1,5 @@
 import { type Page, expect, test } from '@playwright/test';
+import { extractText } from 'unpdf';
 import { addVirtualAuthenticator, createUserWithAdministration, ownerQuery, registerAndSignIn } from './helpers';
 
 // From draft to final sales invoice through the UI: company data, contact, one line of 2 x EUR 100,00 at 21%,
@@ -211,4 +212,87 @@ test('an outdated draft screen does not overwrite a newer change', async ({ page
   await expect(page.getByTestId('form-success')).toHaveText('Concept opgeslagen.');
   const stored = await ownerQuery(`select delivery_date::text as delivery_date, reference, notes from sales_invoices where id = $1`, [page.url().split('/').pop()]);
   expect(stored).toEqual([{ delivery_date: `${YEAR}-06-10`, reference: 'PO-1', notes: 'Nieuw scherm' }]);
+});
+
+test('an invoice in English: the language of the contact, the settings per language and the pdf', async ({ page }) => {
+  test.setTimeout(60_000);
+  const { administration, registrationPath } = createUserWithAdministration();
+  await addVirtualAuthenticator(page);
+  await registerAndSignIn(page, registrationPath, administration);
+
+  await page.goto('/instellingen');
+  await page.getByLabel('Adres', { exact: true }).fill('Dorpsstraat 1');
+  await page.getByLabel('Postcode', { exact: true }).fill('1234 AB');
+  await page.getByLabel('Plaats', { exact: true }).fill('Utrecht');
+  await page.getByLabel('KVK-nummer').fill('12345678');
+  await page.getByLabel('Btw-id').fill('NL123456789B01');
+  await page.getByLabel('Factuurvoettekst').fill('Bedankt');
+  await page.getByRole('button', { name: 'Bedrijfsgegevens opslaan' }).click();
+  await expect(page.getByText('Bedrijfsgegevens opgeslagen.')).toBeVisible();
+
+  // Each language has its own notation, with an example next to every choice.
+  await expect(page.getByLabel('Datumnotatie (Nederlands)')).toHaveValue('numeric');
+  await expect(page.getByLabel('Datumnotatie (English)')).toHaveValue('long');
+  await expect(page.getByLabel('Datumnotatie (English)').getByRole('option')).toHaveText(['Voluit: 3 April 2026', 'In cijfers: 03/04/2026', 'ISO: 2026-04-03']);
+  await page.getByLabel('Datumnotatie (English)').selectOption('iso');
+  await page.getByLabel('Voettekst (English)').fill('Thank you');
+  await page.getByRole('button', { name: 'Instellingen per taal opslaan' }).click();
+  await expect(page.getByText('Instellingen per taal opgeslagen.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByLabel('Datumnotatie (English)')).toHaveValue('iso');
+  await expect(page.getByLabel('Voettekst (English)')).toHaveValue('Thank you');
+  await expect(page.getByLabel('Voettekst (Nederlands)')).toHaveValue('');
+
+  // The country does not choose the language.
+  await page.goto('/contacten/nieuw');
+  await page.getByLabel('Bedrijfsnaam').fill('Example Ltd');
+  await page.getByLabel('Adres', { exact: true }).fill('Main Street 5');
+  await page.getByLabel('Postcode', { exact: true }).fill('D01');
+  await page.getByLabel('Plaats', { exact: true }).fill('Dublin');
+  await page.getByLabel('Land', { exact: true }).fill('IE');
+  await page.getByLabel('Btw-id').fill('IE1234567A');
+  await expect(page.getByLabel('Taal van facturen')).toHaveValue('nl');
+  await page.getByLabel('Taal van facturen').selectOption({ label: 'English' });
+  await page.getByRole('button', { name: 'Contact aanmaken' }).click();
+  await expect(page).toHaveURL(/\/contacten$/);
+  await page.getByRole('link', { name: 'Example Ltd' }).click();
+  await expect(page.getByLabel('Taal van facturen')).toHaveValue('en');
+
+  await page.goto('/verkoop/nieuw');
+  await page.getByLabel('Klant').selectOption({ label: 'Example Ltd' });
+  await page.getByLabel('Factuurdatum').fill(`${YEAR}-04-03`);
+  await page.getByRole('button', { name: 'Concept maken' }).click();
+  await expect(page).toHaveURL(/\/verkoop\/[0-9a-f-]{36}$/);
+  const invoiceId = page.url().split('/').pop()!;
+  const language = page.getByLabel('Taal van de factuur');
+  await expect(language).toHaveValue('en');
+
+  // It can be changed until the invoice is final.
+  await language.selectOption({ label: 'Nederlands' });
+  await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
+  await expect(page.getByTestId('form-success')).toHaveText('Concept opgeslagen.');
+  await page.reload();
+  await expect(language).toHaveValue('nl');
+  await language.selectOption({ label: 'English' });
+
+  await page.getByRole('button', { name: 'Regel toevoegen' }).click();
+  await page.getByLabel('Omschrijving regel 1').fill('Consulting');
+  await page.getByLabel('Aantal regel 1').fill('1,5');
+  await page.getByLabel('Prijs regel 1').fill('1.000,00');
+  await page.getByLabel('Btw-code regel 1').selectOption({ label: 'VEUD - Verkoop diensten EU, btw verlegd' });
+  await page.getByRole('button', { name: 'Definitief maken' }).click();
+  await page.getByRole('button', { name: 'Ja, definitief maken' }).click();
+  await expect(page.getByTestId('invoice-number')).toHaveText(`${YEAR}-0001`, { timeout: 20_000 });
+  await expect(page.getByText('English')).toBeVisible();
+
+  const pdf = await page.request.get(`/verkoop/${invoiceId}/pdf`);
+  expect(pdf.headers()['content-disposition']).toContain(`invoice-${YEAR}-0001.pdf`);
+  const { text } = await extractText(new Uint8Array(await pdf.body()), { mergePages: true });
+  const printed = text.replace(/\s+/g, ' ');
+  for (const expected of [`Invoice date ${YEAR}-04-03`, 'Ireland', 'Consulting 1.5 EUR 1,000.00 0% reverse charge EUR 1,500.00', 'Reverse charge (btw verlegd)', 'Thank you']) expect(printed).toContain(expected);
+  expect(printed).not.toContain('Bedankt');
+
+  await page.getByRole('button', { name: 'Creditfactuur maken' }).click();
+  await expect(page.getByTestId('credited-invoice')).toBeVisible();
+  await expect(page.getByLabel('Taal van de factuur')).toHaveValue('en');
 });

@@ -9,6 +9,7 @@ import { blank, parseCompanyIdentifiers } from '@/lib/company-input';
 import { requireActionCtx } from '@/lib/session';
 import { ServiceError } from '@/services/context';
 import { updateAdministration } from '@/services/administration';
+import { type InvoiceLanguageSettings, updateInvoiceLanguages } from '@/services/invoice-languages';
 import { type Partner, updatePartners } from '@/services/partners';
 import { removeLogo, uploadLogo } from '@/services/settings';
 import { setInvoiceNumbering } from '@/services/sales-invoices';
@@ -74,6 +75,16 @@ export async function saveNumbering(values: { format: string; nextValue: string;
     }
     const r = await setInvoiceNumbering(ctx, input);
     return { nextNumber: r.nextNumber };
+  });
+  if (result.ok) revalidatePath('/instellingen');
+  return result;
+}
+
+export async function saveInvoiceLanguages(languages: InvoiceLanguageSettings[]): Promise<ActionResult> {
+  const ctx = await requireActionCtx();
+  const result = await runAction(async () => {
+    await updateInvoiceLanguages(ctx, { languages });
+    return undefined;
   });
   if (result.ok) revalidatePath('/instellingen');
   return result;

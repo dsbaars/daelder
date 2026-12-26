@@ -6,7 +6,10 @@ import { getPurchaseDocument } from '@/services/purchases';
 
 export const dynamic = 'force-dynamic';
 
-/** The uploaded file for the signed-in user, inline for the preview (the JPEG of a HEIC photo when there is one). */
+/**
+ * The uploaded file for the signed-in user, inline for the preview (the JPEG of a HEIC photo when there is one). A UBL
+ * file is XML from someone else, so it is only downloaded and never opened under our own address.
+ */
 export async function GET(_request: Request, { params }: { params: Promise<{ id: string }> }): Promise<Response> {
   const { id } = await params;
   const ctx = await requireSessionCtx();
@@ -18,7 +21,7 @@ export async function GET(_request: Request, { params }: { params: Promise<{ id:
     return new Response(Buffer.from(bytes), {
       headers: {
         'content-type': meta.mimeType,
-        'content-disposition': contentDisposition('inline', meta.originalFilename),
+        'content-disposition': contentDisposition(meta.kind === 'ubl_invoice' ? 'attachment' : 'inline', meta.originalFilename),
         'cache-control': 'private, no-store',
         'x-content-type-options': 'nosniff',
       },

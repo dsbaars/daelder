@@ -88,7 +88,9 @@ export async function FinalView({ ctx, invoice }: { ctx: Ctx; invoice: SalesInvo
       <div className="flex flex-wrap items-center gap-x-6 gap-y-2 border-t border-rule pt-5">
         {!imported && <Button nativeButton={false} render={<a href={`/verkoop/${invoice.id}/pdf`} target="_blank" rel="noreferrer" />}>Pdf bekijken</Button>}
         {!imported && <Button variant="link" className="px-0" nativeButton={false} render={<a href={`/verkoop/${invoice.id}/pdf?download`} />}>Pdf downloaden</Button>}
-        {kind === 'invoice' && !imported && canCredit && <CreditButton invoiceId={invoice.id} />}
+        {invoice.sourceDocumentId && <Button variant="outline" nativeButton={false} render={<a href={`/verkoop/${invoice.id}/bestand`} />}>Originele factuur (UBL) downloaden</Button>}
+        {/* An item from an auditfile has no VAT per code, so there is nothing to check a credit note with (B77, B162). */}
+        {kind === 'invoice' && (!imported || invoice.sourceDocumentId) && canCredit && <CreditButton invoiceId={invoice.id} />}
         <Button variant="link" className="px-0" nativeButton={false} render={<Link href="/verkoop" />}>Terug naar verkoop</Button>
       </div>
 

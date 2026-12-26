@@ -50,7 +50,7 @@ de actuele documentatie. Fiscale keuzes met bron staan in docs/beslissingen.md
   voorgeschoten bon is een schuld per persoon op rekening 1650, er zijn geen nieuwe MCP-tools, wie iets aan een reserve of fonds
   toevoegt boekt dat zelf (B148), en migratie 0021. De boekhoud-reviewer heeft geen open bevindingen.
 - [x] Overstappen zonder auditfile (issue #36, 27-12-2026): beginbalans en openstaande facturen uit UBL. Keuzes en wat er niet in
-  zit staan onder "Overstappen zonder auditfile" in paragraaf 9 (B159-B166, O30, migratie 0022).
+  zit staan onder "Overstappen zonder auditfile" in paragraaf 9 (B159-B168, O30, migratie 0023).
 
 Fase 8 t/m 15 zijn uitgewerkt op 24-12-2026, met een goal-prompt per fase, onder "Fase 8 t/m 15" in paragraaf 9.
 
@@ -1670,19 +1670,23 @@ Uitgevoerd (26-12-2026), met deze afwijkingen en keuzes (B145-B151, open vragen 
 SPEC.md, punt 14. Buiten scope: betaalde facturen, eerdere jaren, halverwege een jaar overstappen, UBL maken of versturen, Peppol,
 inkoopfacturen in UBL bij het dagelijks gebruik en contactlijsten.
 
-Uitgevoerd (27-12-2026), met deze keuzes (B159-B166, open vraag O30, migratie 0022):
+Uitgevoerd (27-12-2026), met deze keuzes (B159-B168, open vraag O30, migratie 0023):
 
 - **Vier stappen** onder Instellingen, Boekhouding importeren: beginbalans, verkoopfacturen, inkoopfacturen, controleren en boeken.
   Er wordt pas geboekt na de bevestiging, in een transactie. Wat is ingevuld blijft staan bij een fout en na opnieuw laden, in het
   tabblad van de browser.
 - **Dezelfde rij als de XAF-import** (`ledger_imports`), zodat een administratie een keer begint en alle bestaande controles gelden.
-  Migratie 0022 voegt er regels voor deze bron aan toe; voor een auditfile verandert er niets.
+  Migratie 0023 voegt er regels voor deze bron aan toe; voor een auditfile verandert er niets.
 - **De btw per tarief blijft bewaard** op een verkoopfactuur, dus een latere creditfactuur wordt per btw-code gecontroleerd (B162).
   Een openstaande post uit een auditfile heeft dat niet; daar blijft de knop voor een creditfactuur weg.
+- **Een latere creditfactuur neemt de btw uit het bestand over** en niet onze eigen berekening, zodat een volledige creditfactuur de oude
+  factuur precies op nul zet (B167).
 - **Creditfacturen** worden genoemd en uitgelegd, niet overgenomen (B163). Een verschil op Debiteuren of Crediteuren blijft staan
   nadat de gebruiker precies dat bedrag bevestigt.
 - **Niet via MCP**, zoals de XAF-import. De facturen zelf zijn er daarna wel te lezen.
-- **Aangepaste bestaande tests:** de rollentest kreeg er twee acties bij en de naam van een rij in de rollentabel veranderde.
+- **Aangepaste bestaande tests:** de rollentest kreeg er twee acties bij en de naam van een rij in de rollentabel veranderde;
+  `tests/mcp/ledger-import-not-in-mcp.test.ts` controleert nu ook dat beginnen met een beginbalans geen MCP-tool heeft;
+  `backup-restore` kreeg een administratie die zo is begonnen.
 - **Tests:** core `ubl` en `opening-balance`; integratie `opening-balance` (met de hand uitgerekend in
   `tests/fixtures/verwacht/beginbalans-ubl.json`), `opening-balance-rules` (weigeringen en elke rechtsvorm),
   `opening-balance-database` (de database als app-rol) en `zip-reader`; e2e `opening-balance`.

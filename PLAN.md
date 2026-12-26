@@ -86,7 +86,8 @@ keuze heb gemaakt die je anders kunt willen.
 7. **Boekingsregels vullen een voorstel in,** ze boeken niet zelf. Er is wel een
    bulkactie "bevestig alle voorstellen". Die slaat een transactie over die past bij een
    openstaande factuur of bon, want de regel zou kosten of omzet en btw dubbel boeken.
-8. **Geen e-mailverzending van facturen.** Je downloadt de pdf.
+8. **E-mail is optioneel en staat standaard uit.** Zonder mailserver download je de pdf en verstuur je hem zelf. Eerst kon de app
+   helemaal niet mailen; dat is gewijzigd in fase 16 (B170-B178).
 9. **Geanonimiseerde testbestanden zijn volledig verzonnen op de structuur na:** namen, IBAN's,
    kenmerken en omschrijvingen, en sinds het open source maken ook bedragen en datums (B69).
 10. **Drizzle 0.45 (stabiel) in plaats van 1.0-rc.** Geen relational queries v1
@@ -1513,8 +1514,8 @@ Op te leveren:
   actie zonder regel wordt geweigerd en een test vergelijkt de lijst met de code. `mutate` laat nu alleen de eigenaar door; daardoor
   kan een `viewer` nu ook niet exporteren.
 - **De schermen** tonen geen knoppen die je niet mag gebruiken; de server blijft de controle doen.
-- **Uitnodigen:** de eigenaar vult naam, e-mailadres en rol in en krijgt een link om zelf te versturen (de app verstuurt geen
-  e-mail). Zeven dagen geldig, een keer te gebruiken, in te trekken, alleen als hash bewaard. Wie nog geen account heeft maakt een
+- **Uitnodigen:** de eigenaar vult naam, e-mailadres en rol in en krijgt een link om zelf te versturen (de app mailt hem
+  niet). Zeven dagen geldig, een keer te gebruiken, in te trekken, alleen als hash bewaard. Wie nog geen account heeft maakt een
   passkey; wie er al een heeft logt in en accepteert.
 - **Database:** tabel `invitations` met `administration_id`, RLS en isolatietest. De app-rol krijgt geen vrije schrijfrechten op
   `memberships`: uitnodigen, accepteren, rol wijzigen en intrekken gaan via databasefuncties die zelf controleren of de aanvrager
@@ -1657,6 +1658,30 @@ Uitgevoerd (26-12-2026), met deze afwijkingen en keuzes (B145-B151, open vragen 
 ```text
 /goal Fase 15 uit PLAN.md is af: een stichting zonder btw en een vereniging met btw werken van onboarding tot jaarafsluiting in de UI en via MCP, het resultaat gaat naar het vrije vermogen terwijl bestemmingsreserves en fondsen blijven staan, privé boeken is onmogelijk, een voorgeschoten bon staat als schuld op de balans, en de staat van baten en lasten en de balans kloppen met met de hand uitgerekende testadministraties in tests/fixtures/verwacht. Andere rechtsvormen geven dezelfde cijfers als ervoor. De boekhoud-reviewer heeft geen open bevindingen meer. De updatetest slaagt vanaf elke uitgebrachte versie. Bewijs: pnpm typecheck, pnpm lint, pnpm test en pnpm test:e2e tonen exit 0 in dit gesprek en fase 15 is afgevinkt in PLAN.md. Van de bestaande tests zijn alleen de regels aangepast die het plan bij fase 15 noemt. Of stop na 40 beurten en vat samen wat nog open staat.
 ```
+
+### Fase 16: e-mail
+
+SPEC.md: facturen, herinneringen en betaalbevestigingen mailen komt bij de verkoopfacturen. "Herinneringen" bij Buiten scope wordt
+"automatische herinneringen, incassokosten en rente". Buiten scope blijven ook: uitnodigingen mailen, inkomende e-mail, opmaak in
+HTML en OAuth2 bij een mailprovider.
+
+Op te leveren:
+- **Instellingen in secties**, als eigen wijziging vooraf. Alle bestaande adressen blijven werken.
+- **Versturen** via SMTP of sendmail, ingesteld in `.env` voor de hele installatie (B170-B172), met een testmail aan jezelf.
+- **Controleren voor versturen:** geadresseerde, onderwerp en tekst zijn aan te passen, de bijlage is de opgeslagen pdf.
+- **Eigen teksten** per soort e-mail met invulvelden, een voorbeeld en "Standaardtekst terugzetten".
+- **Herinneringen met de hand** vanuit een overzicht van facturen over de vervaldatum, met de datum van de laatste banktransactie.
+- **Betaalbevestiging** aangeboden na een echte betaling (B175).
+- **Geschiedenis** bij de factuur, ook via MCP te lezen. Versturen kan niet via MCP (B174).
+
+Uitgevoerd (27-12-2026), met deze keuzes en afwijkingen (B170-B178, open vragen O30 en O31, migratie 0022):
+
+- **Geen automatische herinneringen.** Dat is de laatste stap van het voorstel (issue 45) en vraagt eerst ervaring met deze stappen.
+- **Een geadresseerde per e-mail.** Kopie en meer adressen kunnen niet.
+- **Teksten en geschiedenis hebben een taal,** nu altijd `nl`.
+- **De twee tabellen** `invoice_emails` en `email_texts` gaan mee in de export en de backup; het wachtwoord van de mailserver nooit.
+- **Gewijzigde bestaande tests:** regels in de drie rollentests, en het tijdelijke bestand van de documentopslag heeft een
+  willekeurige naam, omdat twee gelijktijdige pdf's van dezelfde factuur elkaar in de weg zaten.
 
 ## 10. Risico's
 

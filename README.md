@@ -30,6 +30,8 @@ Daelder was called Frugalbird until version 0.1.0. Already installed it? [Your i
 ## What it does
 
 - **Sales**: contacts, products, invoices with gapless numbering per administration, credit notes, PDF.
+- **Email** (optional, off by default): send an invoice, a payment reminder or a payment confirmation through your own mail
+  server, after you have checked the text. The app never sends one by itself.
 - **Purchases**: upload a PDF or photo; a language model proposes supplier, date, amounts and VAT. You confirm.
 - **Bank**: import CAMT.053 and ING CSV files. Importing the same file twice adds nothing. Matching suggestions and
   booking rules, always confirmed by you.
@@ -43,7 +45,7 @@ Daelder was called Frugalbird until version 0.1.0. Already installed it? [Your i
 - **Access for others**: invite your bookkeeper with a link, to do everything, to prepare drafts or only to look. Change or
   take back the access at any time, and see who did what.
 - **MCP server**: the same use cases as the interface, over OAuth, for Claude or another MCP client. Closing periods,
-  making manual entries final and importing an audit file are deliberately left out.
+  making manual entries final, sending email and importing an audit file are deliberately left out.
 
 **Bank transactions, processed with a few keys.** Pick a suggestion with a number, press Enter, on to the next one.
 
@@ -85,7 +87,7 @@ curl -fsSL https://raw.githubusercontent.com/JelmerIJff/daelder/main/install.sh 
 ```
 
 This makes a folder `daelder`, asks for your e-mail address and name, generates the passwords and starts the app. The
-app never sends mail: the address only identifies your account. You can [read the script](install.sh) first; it also lists
+address identifies your account; nothing is sent to it. You can [read the script](install.sh) first; it also lists
 the settings, such as another port. Running it again overwrites nothing.
 
 Open the link that it prints and register a passkey. The app runs on http://localhost:3100 and asks for your company

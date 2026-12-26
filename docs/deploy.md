@@ -168,8 +168,8 @@ hetzelfde e-mailadres en zonder `--administration`; je krijgt een nieuwe registr
 De app moet voor die persoon bereikbaar zijn: zie [hierboven](#wat-de-app-doet) voor een openbaar adres, of gebruik een VPN.
 
 1. Ga als eigenaar naar **Instellingen**, **Toegang**, **Mensen met toegang** en vul naam, e-mailadres en rol in.
-2. Stuur de link zelf door, liefst via een kanaal waarvan je weet dat het bij deze persoon hoort. De app verstuurt geen e-mail en
-   toont de link maar een keer. Hij werkt een keer en zeven dagen. Wie hem in handen krijgt kan hem gebruiken, dus is hij bij de
+2. Stuur de link zelf door, liefst via een kanaal waarvan je weet dat het bij deze persoon hoort. De app mailt de link niet en
+   toont hem maar een keer. Hij werkt een keer en zeven dagen. Wie hem in handen krijgt kan hem gebruiken, dus is hij bij de
    verkeerde beland, trek hem dan meteen in.
 3. Die persoon maakt een passkey, of logt in als er op deze installatie al een account met dat e-mailadres is.
 
@@ -292,12 +292,68 @@ is van een tabel.
 | `BACKUP_EVERY_HOURS` | interval van de backupservice (standaard 24) |
 | `BACKUP_KEEP` | aantal backups dat blijft staan (standaard 30) |
 | `ANTHROPIC_API_KEY`, `ANTHROPIC_MODEL` | bon-extractie (optioneel) |
+| `MAIL_TRANSPORT`, `MAIL_FROM`, `SMTP_...`, `SENDMAIL_PATH` | e-mail (optioneel); zie [E-mail versturen](#e-mail-versturen) |
 | `DAELDER_BACKUP_DIR` | backupmap op de computer (standaard `./backups`) |
 | `DAELDER_ENV_FILE` | ander env-bestand voor de containers (standaard `.env.prod`) |
 
 In het image zijn al gezet: `STORAGE_DRIVER=local`, `STORAGE_DIR=/data/storage`,
 `BACKUP_DIR=/backups`, `PORT=3000` en `INTERNAL_APP_URL=http://127.0.0.1:3000` (het adres waarop de
 app zichzelf bereikt voor de tokencontrole van MCP; `APP_URL` werkt binnen de container niet).
+
+## E-mail versturen
+
+Optioneel. Zonder deze instellingen verstuurt de app niets en staan er geen knoppen voor. Met een mailserver kun je facturen,
+herinneringen en betaalbevestigingen mailen; elke e-mail controleer en verstuur je zelf. Uitnodigingen voor andere gebruikers mailt
+de app nooit.
+
+Zet dit in `.env` (of `.env.prod`) en maak de container opnieuw met `docker compose up -d` (of `pnpm prod up -d`):
+
+```
+MAIL_TRANSPORT=smtp
+MAIL_FROM=facturen@example.com
+SMTP_HOST=smtp.example.com
+SMTP_SECURITY=tls
+SMTP_USER=facturen@example.com
+SMTP_PASSWORD='je wachtwoord'
+```
+
+Kijk daarna bij **Instellingen**, **E-mail** of het klopt en verstuur een testmail aan jezelf. Klopt een instelling niet, dan staat daar
+en op het dashboard welke. De app blijft dan gewoon werken, alleen het mailen niet.
+
+| Variabele | Betekenis |
+|---|---|
+| `MAIL_TRANSPORT` | `smtp` of `sendmail`; leeg is uit |
+| `MAIL_FROM` | adres van de afzender, zonder naam. De naam is die van de administratie, en antwoorden gaan naar het e-mailadres in de bedrijfsgegevens |
+| `SMTP_HOST`, `SMTP_PORT` | de mailserver. Zonder poort: 465 bij `tls`, 587 bij `starttls`, 25 bij `none` |
+| `SMTP_SECURITY` | `tls` (standaard): versleuteld vanaf het begin. `starttls`: de verbinding wordt versleuteld voordat er iets gebeurt; kan de server dat niet, dan gaat er niets weg. `none`: niet versleuteld, alleen voor een server die je zelf beheert, en alleen zonder gebruikersnaam en wachtwoord |
+| `SMTP_USER`, `SMTP_PASSWORD` | allebei of geen van beide. Zet het wachtwoord tussen enkele aanhalingstekens: Docker Compose leest een `$` anders als het begin van een variabele |
+| `SMTP_TLS_CA_FILE` | alleen bij een mailserver met een certificaat van een eigen autoriteit: het pad van een PEM-bestand in de container |
+| `SENDMAIL_PATH` | bij `sendmail`: het volledige pad van het programma, standaard `/usr/sbin/sendmail` |
+
+- **De instellingen gelden voor de hele installatie.** Staan er meer administraties op, dan versturen ze allemaal vanaf hetzelfde adres,
+  elk met de eigen naam. Mag dat niet van je mailprovider, gebruik dan een installatie per bedrijf.
+- **Het certificaat van de mailserver wordt altijd gecontroleerd.** Dat is niet uit te zetten. Heb je een eigen
+  certificaatautoriteit, geef het bestand dan aan de container met een `docker-compose.override.yml` naast je Compose-bestand:
+
+  ```yaml
+  services:
+    app:
+      volumes:
+        - ./mail-ca.pem:/run/mail-ca.pem:ro
+  ```
+
+  Zet in `.env` dan `SMTP_TLS_CA_FILE=/run/mail-ca.pem`, en zorg dat iedereen het bestand mag lezen (`chmod 644`). Bouw je zelf, dan
+  leest `pnpm prod` dat extra bestand niet vanzelf: zet de regel dan in `docker-compose.prod.yml`.
+- **Sendmail zit niet in het image.** Deze keuze is voor wie de app zonder Docker draait op een computer die al mail verstuurt, of een
+  eigen image maakt. Gebruik in Docker SMTP.
+- **Zorg dat je mail aankomt.** Gebruik een adres waarvoor je mailserver mag versturen (SPF, DKIM). "Verstuurd" in de app betekent dat je
+  mailserver de e-mail heeft aangenomen. Wordt hij daarna niet bezorgd, dan krijgt `MAIL_FROM` daar bericht van, dus lees dat adres.
+- **Is de uitkomst onbekend,** bijvoorbeeld omdat de verbinding wegviel, dan zegt de app dat en probeert het niet zelf opnieuw. Kijk bij je
+  mailserver of de e-mail is verstuurd.
+- **Limieten:** 100 e-mails per uur per gebruiker, 500 per dag per administratie en 10 testmails per uur.
+- **Wat er wordt bewaard:** adres, onderwerp en tekst van elke e-mail over een factuur, ook in de export en de backups. In het logboek van de
+  container staan nooit adressen of tekst. Het wachtwoord staat alleen in `.env`.
+- **Na het terugzetten van een backup** weet de app niet meer wat daarna is gemaild. Kijk dat na voordat je een herinnering verstuurt.
 
 ## Backups
 

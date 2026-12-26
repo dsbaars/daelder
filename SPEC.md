@@ -35,7 +35,7 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
    stichting of vereniging), bij een vof of maatschap de vennoten met hun winstpercentage, bedrijfsgegevens en de start van de boekhouding. Eenmalig, niet via MCP.
 1. Instellingen: bedrijfsgegevens (naam, adres, KVK, btw-id, IBAN), logo,
    factuurnummerformaat, btw-tijdvak (kwartaal of geen btw-aangifte), KOR aan/uit.
-   In secties: Bedrijf, Facturen, Boekhouding, Toegang en Backups.
+   In secties: Bedrijf, Facturen, E-mail, Boekhouding, Toegang en Backups.
    Bij een vof of maatschap ook de vennoten (twee tot negen) en hun percentages; alleen de eigenaar.
 2. Grootboekschema: standaard schema per rechtsvorm (eenmanszaak, vof of maatschap, bv, en
    stichting of vereniging) als seed:
@@ -54,6 +54,10 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 5. Verkoopfacturen: concept > definitief > betaald. Nummer pas bij definitief maken,
    doorlopend zonder gaten. Voldoet aan de Nederlandse factuureisen. Pdf-generatie.
    Creditfacturen.
+   Optioneel, en uit zolang de installatie geen mailserver heeft: een factuur of creditfactuur met de pdf mailen, een
+   betalingsherinnering (eerste, tweede, laatste) bij een factuur over de vervaldatum, en een betaalbevestiging na een
+   betaling. De gebruiker controleert elke e-mail en verstuurt hem zelf; definitief maken verstuurt niets. Per soort een
+   eigen tekst met invulvelden. Bij de factuur staat wat wanneer naar wie is verstuurd en hoe dat afliep.
 6. Inkoop: upload van pdf of foto (ook via telefooncamera). Extractie van
    leverancier, datum, totaal, btw-bedrag en -tarief, omschrijving via de Claude API
    met een strikt schema. Gebruiker bevestigt en kiest de kostencategorie; de app
@@ -91,10 +95,11 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
     btw-overzicht, rapporten, open posten, grootboekrekeningen. Schrijven:
     factuurconcept, contact, bon uploaden, bankbestand importeren, transactie boeken,
     boekingsregel. Niet via MCP: factuur definitief maken, periode afsluiten
-    of heropenen, verwijderen, instellingen, mensen en rollen beheren. Elke mutatie komt in een audit log met bron (ui/mcp);
+    of heropenen, verwijderen, instellingen, mensen en rollen beheren, e-mail versturen en de teksten daarvan
+    (wat al is gemaild, is wel te lezen). Elke mutatie komt in een audit log met bron (ui/mcp);
     write-tools accepteren een idempotency key.
 13. Toegang voor anderen: de eigenaar nodigt per administratie iemand uit met een link (7 dagen
-    geldig, een keer te gebruiken, in te trekken; de app verstuurt geen e-mail), wijzigt de rol en
+    geldig, een keer te gebruiken, in te trekken; de app mailt de link niet), wijzigt de rol en
     trekt de toegang in. Rollen: Eigenaar, Volledig (de hele boekhouding, niet de bedrijfsgegevens
     en niet de toegang van anderen), Klaarzetten (concepten en uploaden, niet boeken) en Alleen lezen
     (alles bekijken en exporteren). De rechten gelden in de UI en via MCP; de laatste eigenaar kan
@@ -102,7 +107,7 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 
 ## Buiten scope v1
 PSD2-bankkoppeling, btw-aangifte indienen via Digipoort, Peppol/UBL, offertes,
-periodieke facturen, herinneringen, urenregistratie, activa/afschrijvingen,
+periodieke facturen, automatische herinneringen, incassokosten en rente, urenregistratie, activa/afschrijvingen,
 ICP-opgave, publieke aanmelding, abonnementen en billing, online betalen.
 Voor de bv: salarisadministratie, aangiften vennootschapsbelasting, dividendbelasting en
 loonheffingen, de jaarrekening opstellen en deponeren, consolidatie, een fiscale eenheid en

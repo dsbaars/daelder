@@ -34,4 +34,12 @@ BACKUP_EVERY_HOURS=24
 # Without a key you fill in the fields yourself.
 ANTHROPIC_API_KEY=
 OPENAI_API_KEY=
+# Emailing invoices, reminders and payment confirmations (optional): remove the # and fill in your mail server.
+# Put a password with other characters than letters and digits between single quotes. See docs/deploy.md.
+#MAIL_TRANSPORT=smtp
+#MAIL_FROM=
+#SMTP_HOST=
+#SMTP_SECURITY=tls
+#SMTP_USER=
+#SMTP_PASSWORD=
 ENV

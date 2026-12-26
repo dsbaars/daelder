@@ -13,6 +13,8 @@ fixes.
 - Reading or changing data of another administration, through the interface, a service or an MCP tool
 - Bypassing row-level security, or changing final documents and closed periods as the application role
 - Problems in signing in, registration links, OAuth or MCP tokens
+- Email: another recipient, sender, attachment or header than the screen shows, or the login of the mail server ending up in the
+  app, an export or the log
 - Files that harm the import parsers, the document upload or the PDF rendering
 
 ## What to know when you run it
@@ -52,6 +54,8 @@ Known and still open, all rated low:
 - An owner who invites an address can see from the link whether it has an account on that installation.
 - Restoring a backup also restores access that was revoked after it was made. Check **Mensen met toegang** after a restore.
 - A change that is already being saved when access is revoked is still completed.
+- Whoever may finalize invoices can email any single address, with a text of their own, from the address of the installation, up to
+  the limits in [docs/deploy.md](docs/deploy.md#e-mail-versturen). Every email is in the history of its invoice and in the audit log.
 - There is no limit on storage. Exports are kept, and a zip is built in memory.
 - A large, malicious import can keep the other users of the same administration waiting for minutes. Other administrations go on.
 - Two users who work together, or several users who import large files at once, can make the others wait. One user cannot.
@@ -62,5 +66,7 @@ Known and still open, all rated low:
 - A receipt can have any number of pages. Set a spending limit at your AI provider.
 - Backup files can be read by other users of the same computer, unless you close the folder.
 - Unknown clients at the sign-out address of OAuth each write an error to the log.
+
+Sending email (after 0.4.0) has not had such a separate review yet.
 
 Not tested: a memory limit on the container, a real domain and certificate, HTTP/2 and HTTP/3, physical security keys, IPv6 on a Linux server and S3 storage.

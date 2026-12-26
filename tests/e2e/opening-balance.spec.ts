@@ -16,7 +16,7 @@ const eur = (page: Page, label: string, amount: string) => page.getByLabel(label
 const SALES: UblSpec[] = [
   { number: `F${OLD}-0039`, date: `${OLD}-10-01`, vat: [['S', '21.00', 70000, 14700]] },
   { number: `F${OLD}-0040`, date: `${OLD}-12-02`, dueDate: `${YEAR}-01-01`, vat: [['S', '21.00', 100000, 21000]] },
-  { number: `F${OLD}-0041`, date: `${OLD}-12-10`, dueDate: `${YEAR}-01-09`, vat: [['S', '21.00', 50000, 10500], ['S', '9.00', 20000, 1800]] },
+  { number: `F${OLD}-0041`, date: `${OLD}-12-10`, dueDate: `${YEAR}-01-09`, vat: [['S', '21.00', 50000, 10500], ['S', '9.00', 20000, 1801]] },
   { number: `F${OLD}-0042`, date: `${OLD}-12-20`, dueDate: `${YEAR}-01-19`, vat: [['E', '0.00', 50000, 0]], buyer: { name: 'Blue Lake Inc.', kvk: null, vatId: null, country: 'US' } },
 ];
 const SUPPLIER = { name: 'Drukkerij Letter', kvk: '55555555', vatId: 'NL555555555B01' };
@@ -101,7 +101,7 @@ test('start with an opening balance and open invoices from UBL', async ({ page }
   await expect(page.getByTestId('opening-documents').getByRole('row')).toHaveCount(6, { timeout: 30_000 });
   await expect(problems).toHaveCount(0);
   await expect(page.getByTestId('check-debtors')).toContainText('250,00');
-  await expect(page.getByTestId('opening-warnings')).toContainText('EUR 333,00 btw');
+  await expect(page.getByTestId('opening-warnings')).toContainText('ongeveer EUR 314,92 btw');
   await expect(page.getByTestId('opening-confirm')).toBeDisabled();
   await page.getByLabel(/EUR 250,00 debet op Debiteuren heeft geen factuur/).check();
   await page.getByTestId('opening-confirm').click();
@@ -142,8 +142,17 @@ test('start with an opening balance and open invoices from UBL', async ({ page }
   await page.getByRole('button', { name: 'Regel toevoegen' }).click();
   await page.getByLabel('Omschrijving regel 1').fill('Correctie');
   await page.getByLabel('Aantal regel 1').fill('1');
-  await page.getByLabel('Prijs regel 1').fill('100,00');
+  // All of the 200 at 9%: the VAT of the file (18,01) and not our own calculation (18,00).
+  await page.getByLabel('Prijs regel 1').fill('200,00');
+  await page.getByLabel('Btw-code regel 1').selectOption({ label: 'V9 - Verkoop 9%' });
+  await expect(page.getByTestId('total-vat')).toHaveText(/18,01/);
   await page.getByLabel('Btw-code regel 1').selectOption({ label: 'V21 - Verkoop 21%' });
+  // More than the 702 that was open at the start.
+  await expect(page.getByTestId('past-opening')).toHaveCount(0);
+  await page.getByLabel('Prijs regel 1').fill('600,00');
+  await expect(page.getByTestId('past-opening')).toContainText('nog EUR 702,00 open. Je crediteert EUR 705,00.');
+  await page.getByLabel('Prijs regel 1').fill('100,00');
+  await expect(page.getByTestId('past-opening')).toHaveCount(0);
   await page.getByLabel('Omzetrekening regel 1').selectOption({ label: '8000 - Omzet' });
   await page.getByRole('button', { name: 'Opslaan', exact: true }).click();
   await expect(page.getByTestId('form-success')).toHaveText('Concept opgeslagen.');

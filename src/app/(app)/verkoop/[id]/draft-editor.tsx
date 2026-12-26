@@ -96,11 +96,11 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
       return { totals: { subtotalCents: total, vatCents: 0, totalCents: total }, lineAmounts: amounts };
     }
     try {
-      return { totals: invoiceTotals(priced, defs, invoice.creditedBefore), lineAmounts: amounts };
+      return { totals: invoiceTotals(priced, defs, invoice.creditedBefore, invoice.openingInvoice?.vat), lineAmounts: amounts };
     } catch {
       return { totals: null, lineAmounts: amounts };
     }
-  }, [lines, defs, codeById, invoice.creditedBefore, withVat]);
+  }, [lines, defs, codeById, invoice.creditedBefore, invoice.openingInvoice, withVat]);
 
   const values = (): DraftValues => ({ invoiceDate, deliveryDate, reference, notes, lines });
   const setLine = (i: number, patch: Partial<LineValues>) => setLines((p) => p.map((l, j) => (j === i ? { ...l, ...patch } : l)));
@@ -165,6 +165,9 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
   }
 
   const kind = invoice.kind;
+  const opening = invoice.openingInvoice;
+  // What was paid or credited before the start is not known per invoice, so crediting it again cannot be refused (B162).
+  const pastOpening = opening !== null && totals !== null && totals.totalCents > 0 && opening.creditedCents + totals.totalCents > opening.openAtStartCents;
   const amountOf = (cents: number) => <Money cents={signedAmount(kind, cents)} bare />;
 
   // autoComplete off: otherwise the browser puts the old field values back when an outdated screen is reloaded.
@@ -267,6 +270,13 @@ export function DraftEditor({ invoice, vatCodes, withVat, accounts, products, re
         </div>
       </section>
 
+      {pastOpening && (
+        <Alert data-testid="past-opening">
+          <AlertDescription>
+            Bij de start in Daelder stond van factuur {invoice.creditedInvoiceNumber ?? ''} nog {formatEuro(opening.openAtStartCents)} open. {opening.creditedCents > 0 ? 'Samen met de eerdere creditfacturen crediteer je' : 'Je crediteert'} {formatEuro(opening.creditedCents + totals.totalCents)}. Is een deel al in je vorige pakket gecrediteerd, crediteer dat dan niet nog een keer.
+          </AlertDescription>
+        </Alert>
+      )}
       <FormError error={error} details={details} />
       {outdated && <div><Button type="button" variant="outline" onClick={() => window.location.reload()}>Nieuwste versie laden</Button></div>}
       <FormSuccess message={saved} />

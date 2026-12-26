@@ -59,7 +59,7 @@ export interface InvoiceTotals {
   totalCents: Cents;
 }
 
-/** What a final credit note already credited for one VAT code of the original invoice. */
+/** Base and VAT at one VAT code: what a final credit note already credited, or what the original invoice has. */
 export interface CreditedVat {
   vatCode: string;
   rateBps: number;
@@ -71,31 +71,41 @@ export interface CreditedVat {
  * The VAT of a credit note that follows earlier ones for the same invoice (B73): the VAT over
  * everything credited so far including this note, minus the VAT already credited. Rounding each note
  * on its own would make the notes together differ from the invoice. Notes at another rate are left out.
+ *
+ * `originalVat` is given for an invoice from the opening balance only (B167). Other software calculated its VAT, which
+ * may differ from base times rate. So the VAT credited never goes past the VAT of that invoice, and the note that
+ * credits the last of the base takes all the VAT that is left.
  */
-function vatAfterEarlierCredits(t: VatTotal, def: VatCodeDef, creditedBefore: readonly CreditedVat[]): VatTotal {
-  const earlier = creditedBefore.filter((c) => c.vatCode === t.vatCode && c.rateBps === def.rateBps);
-  if (def.mechanism !== 'charged' || earlier.length === 0) return t;
-  const baseBefore = earlier.reduce((a, c) => a + c.baseCents, 0);
-  const vatBefore = earlier.reduce((a, c) => a + c.vatCents, 0);
-  const vatCents = Math.max(0, vatOnBase(baseBefore + t.baseCents, def.rateBps) - vatBefore);
+function creditNoteVat(t: VatTotal, def: VatCodeDef, creditedBefore: readonly CreditedVat[], originalVat: readonly CreditedVat[]): VatTotal {
+  const sameCode = (c: CreditedVat) => c.vatCode === t.vatCode && c.rateBps === def.rateBps;
+  const earlier = creditedBefore.filter(sameCode);
+  const original = originalVat.filter(sameCode);
+  if (def.mechanism !== 'charged' || (earlier.length === 0 && original.length === 0)) return t;
+  const sum = (rows: readonly CreditedVat[], key: 'baseCents' | 'vatCents') => rows.reduce((a, c) => a + c[key], 0);
+  const base = sum(earlier, 'baseCents') + t.baseCents;
+  let vat = vatOnBase(base, def.rateBps);
+  if (original.length > 0) vat = base === sum(original, 'baseCents') ? sum(original, 'vatCents') : Math.min(vat, sum(original, 'vatCents'));
+  const vatCents = Math.max(0, vat - sum(earlier, 'vatCents'));
   return { ...t, vatCents, chargedVatCents: vatCents };
 }
 
 /**
  * Totals of an invoice or credit note as printed on the document (always positive amounts; the
  * kind gives the sign). VAT is rounded once per code over the summed base (B8). For a credit note,
- * `creditedBefore` holds the earlier final credit notes of the same invoice (B73).
+ * `creditedBefore` holds the earlier final credit notes of the same invoice (B73), and `originalVat` the VAT of
+ * that invoice when it came in with the opening balance (B167).
  */
 export function invoiceTotals(
   lines: readonly Pick<InvoiceLineInput, 'quantityMilli' | 'unitPriceCents' | 'vatCode'>[],
   codes: ReadonlyMap<string, VatCodeDef>,
   creditedBefore: readonly CreditedVat[] = [],
+  originalVat: readonly CreditedVat[] = [],
 ): InvoiceTotals {
   const lineTotals = lines.map((l) => lineTotalCents(l.quantityMilli, l.unitPriceCents));
   const perCode = documentVatTotals(
     lines.map((l, i) => ({ amountCents: lineTotals[i] ?? 0, vatCode: l.vatCode })),
     codes,
-  ).map((t) => vatAfterEarlierCredits(t, codes.get(t.vatCode)!, creditedBefore));
+  ).map((t) => creditNoteVat(t, codes.get(t.vatCode)!, creditedBefore, originalVat));
   const subtotalCents = perCode.reduce((a, t) => a + t.baseCents, 0);
   const vatCents = perCode.reduce((a, t) => a + t.chargedVatCents, 0);
   return { lineTotals, perCode, subtotalCents, vatCents, totalCents: subtotalCents + vatCents };
@@ -175,6 +185,8 @@ export interface FinalizationInput {
     creditedBefore?: readonly CreditedVat[];
     /** The base per code of that invoice; null when unknown (an imported open item without its lines). */
     invoiced?: readonly Pick<CreditedVat, 'vatCode' | 'baseCents'>[] | null;
+    /** The VAT per code of an invoice from the opening balance (B167). */
+    originalVat?: readonly CreditedVat[];
   } | null;
 }
 
@@ -228,7 +240,7 @@ export function validateFinalization(input: FinalizationInput): FinalizationErro
 
   if (errors.some((e) => e.code === 'vat_code' || e.code === 'line_quantity')) return errors;
   if (input.lines.length > 0) {
-    const totals = invoiceTotals(input.lines, input.codes, input.credited?.creditedBefore);
+    const totals = invoiceTotals(input.lines, input.codes, input.credited?.creditedBefore, input.credited?.originalVat);
     if (totals.perCode.some((t) => t.baseCents < 0)) add('negative_base', 'Het bedrag per btw-code mag niet negatief zijn.');
     if (totals.totalCents <= 0) add('total', 'Het totaal moet groter zijn dan 0.');
     if (input.kind === 'credit_note') {
@@ -296,8 +308,10 @@ export function buildSalesInvoiceEntry(input: {
   originalOpenCents?: Cents;
   /** Credit note: the VAT of the earlier final credit notes for the same invoice. */
   creditedBefore?: readonly CreditedVat[];
+  /** Credit note: the VAT per code of an invoice from the opening balance (B167). */
+  originalVat?: readonly CreditedVat[];
 }): SalesInvoiceEntryLine[] {
-  const totals = invoiceTotals(input.lines, input.codes, input.creditedBefore);
+  const totals = invoiceTotals(input.lines, input.codes, input.creditedBefore, input.originalVat);
   const entry = buildSalesEntry({
     kind: input.kind,
     lines: input.lines.map((l, i) => ({ accountId: l.revenueAccountId, amountCents: totals.lineTotals[i] ?? 0, vatCode: l.vatCode })),

@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, getTableColumns, inArray, lt, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, getTableColumns, inArray, isNotNull, lt, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import {
   type CreditedVat,
@@ -81,13 +81,26 @@ export const salesInvoiceSummarySchema = z.object({
 });
 export type SalesInvoiceSummary = z.infer<typeof salesInvoiceSummarySchema>;
 
+const creditedVatSchema = z.object({ vatCode: z.string(), rateBps: z.number().int(), baseCents: z.number().int(), vatCents: z.number().int() });
+
+const openingInvoiceSchema = z.object({
+  /** The VAT of the invoice, as the previous software calculated it. */
+  vat: z.array(creditedVatSchema),
+  /** What was open when the bookkeeping started; the rest was paid or credited before. */
+  openAtStartCents: z.number().int(),
+  /** Final credit notes in Daelder so far. */
+  creditedCents: z.number().int(),
+});
+
 export const salesInvoiceSchema = salesInvoiceSummarySchema.extend({
   /** Changes with every write; send it back as expectedVersion to refuse a save based on an older version. */
   version: z.string(),
   notes: z.string().nullable(),
   creditedInvoiceNumber: z.string().nullable(),
   /** Draft credit note: the VAT that final credit notes for the same invoice already credited (B73). */
-  creditedBefore: z.array(z.object({ vatCode: z.string(), rateBps: z.number().int(), baseCents: z.number().int(), vatCents: z.number().int() })),
+  creditedBefore: z.array(creditedVatSchema),
+  /** Draft credit note for an invoice from the opening balance (B162, B167). */
+  openingInvoice: openingInvoiceSchema.nullable(),
   journalEntryId: z.uuid().nullable(),
   pdfDocumentId: z.uuid().nullable(),
   sourceDocumentId: z.uuid().nullable().describe('Het originele UBL-bestand van een factuur uit het vorige pakket; op te halen met get_document.'),
@@ -215,7 +228,32 @@ async function loadCreditedBefore(tx: Tx, administrationId: string, creditedInvo
     .select({ vatSnapshot: salesInvoices.vatSnapshot })
     .from(salesInvoices)
     .where(and(eq(salesInvoices.administrationId, administrationId), eq(salesInvoices.creditedInvoiceId, creditedInvoiceId), eq(salesInvoices.status, 'final')));
-  return rows.flatMap((r) => (r.vatSnapshot as VatSnapshot).perCode.map((c) => ({ vatCode: c.code, rateBps: c.rateBps, baseCents: c.baseCents, vatCents: c.vatCents })));
+  return rows.flatMap((r) => vatOf(r.vatSnapshot));
+}
+
+const vatOf = (snapshot: unknown): CreditedVat[] => (snapshot as VatSnapshot).perCode.map((c) => ({ vatCode: c.code, rateBps: c.rateBps, baseCents: c.baseCents, vatCents: c.vatCents }));
+
+/**
+ * What a credit note must know of an invoice from the opening balance (B167). Null for an ordinary invoice and for an
+ * open item from an auditfile: only the opening balance gives an invoice a source document.
+ */
+async function loadOpeningInvoice(tx: Tx, administrationId: string, creditedInvoiceId: string | null): Promise<z.infer<typeof openingInvoiceSchema> | null> {
+  if (!creditedInvoiceId) return null;
+  const [inv] = await tx
+    .select({ vatSnapshot: salesInvoices.vatSnapshot })
+    .from(salesInvoices)
+    .where(and(eq(salesInvoices.administrationId, administrationId), eq(salesInvoices.id, creditedInvoiceId), isNotNull(salesInvoices.sourceDocumentId)));
+  if (!inv) return null;
+  const [start] = await tx
+    .select({ cents: sql<number>`coalesce(sum(${journalLines.amountCents}), 0)::bigint` })
+    .from(journalLines)
+    .innerJoin(journalEntries, and(eq(journalEntries.administrationId, journalLines.administrationId), eq(journalEntries.id, journalLines.entryId)))
+    .where(and(eq(journalLines.administrationId, administrationId), eq(journalLines.salesInvoiceId, creditedInvoiceId), eq(journalEntries.sourceType, 'opening_balance')));
+  const [credited] = await tx
+    .select({ cents: sql<number>`coalesce(sum(${salesInvoices.totalCents}), 0)::bigint` })
+    .from(salesInvoices)
+    .where(and(eq(salesInvoices.administrationId, administrationId), eq(salesInvoices.creditedInvoiceId, creditedInvoiceId), eq(salesInvoices.status, 'final')));
+  return { vat: vatOf(inv.vatSnapshot), openAtStartCents: Number(start!.cents), creditedCents: Number(credited!.cents) };
 }
 
 /** The base per VAT code of a final invoice. An imported open item may not have its lines: null. */
@@ -225,9 +263,9 @@ function invoicedPerCode(inv: { isImported: boolean; vatSnapshot: unknown }): { 
   return perCode.map((c) => ({ vatCode: c.code, baseCents: c.baseCents }));
 }
 
-function totalsOf(lines: { quantityMilli: number; unitPriceCents: number; vatCode: VatRow }[], creditedBefore: readonly CreditedVat[]) {
+function totalsOf(lines: { quantityMilli: number; unitPriceCents: number; vatCode: VatRow }[], creditedBefore: readonly CreditedVat[], originalVat?: readonly CreditedVat[]) {
   const defs = vatCodeMap(lines.map((l) => toDef(l.vatCode)));
-  return invoiceTotals(lines.map((l) => ({ quantityMilli: l.quantityMilli, unitPriceCents: l.unitPriceCents, vatCode: l.vatCode.code })), defs, creditedBefore);
+  return invoiceTotals(lines.map((l) => ({ quantityMilli: l.quantityMilli, unitPriceCents: l.unitPriceCents, vatCode: l.vatCode.code })), defs, creditedBefore, originalVat);
 }
 
 async function writeLines(tx: Tx, administrationId: string, invoiceId: string, creditedInvoiceId: string | null, lines: Awaited<ReturnType<typeof resolveLines>>) {
@@ -235,7 +273,7 @@ async function writeLines(tx: Tx, administrationId: string, invoiceId: string, c
   if (lines.length) {
     await tx.insert(salesInvoiceLines).values(lines.map(({ vatCode: _code, ...l }) => ({ ...l, administrationId, invoiceId })));
   }
-  const t = lines.length ? totalsOf(lines, await loadCreditedBefore(tx, administrationId, creditedInvoiceId)) : { subtotalCents: 0, vatCents: 0, totalCents: 0 };
+  const t = lines.length ? totalsOf(lines, await loadCreditedBefore(tx, administrationId, creditedInvoiceId), (await loadOpeningInvoice(tx, administrationId, creditedInvoiceId))?.vat) : { subtotalCents: 0, vatCents: 0, totalCents: 0 };
   return { subtotalCents: t.subtotalCents, vatCents: t.vatCents, totalCents: t.totalCents };
 }
 
@@ -338,6 +376,7 @@ async function loadInvoice(tx: Tx, ctx: Ctx, id: string): Promise<SalesInvoice> 
     version,
     creditedInvoiceNumber,
     creditedBefore: row.status === 'draft' ? await loadCreditedBefore(tx, ctx.administrationId, row.creditedInvoiceId) : [],
+    openingInvoice: row.status === 'draft' ? await loadOpeningInvoice(tx, ctx.administrationId, row.creditedInvoiceId) : null,
     journalEntryId: entry?.id ?? null,
     pdfDocumentId: pdf?.id ?? null,
     sourceDocumentId,
@@ -557,6 +596,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
 
     let credited: Parameters<typeof validateFinalization>[0]['credited'] = null;
     let creditedBefore: CreditedVat[] = [];
+    let originalVat: CreditedVat[] | undefined;
     let originalOpenCents = 0;
     let creditedRef: VatSnapshot['credited'] = null;
     if (inv.kind === 'credit_note' && inv.creditedInvoiceId) {
@@ -567,6 +607,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
         .from(salesInvoices)
         .where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.creditedInvoiceId, orig.id), eq(salesInvoices.status, 'final')));
       creditedBefore = await loadCreditedBefore(tx, ctx.administrationId, orig.id);
+      originalVat = (await loadOpeningInvoice(tx, ctx.administrationId, orig.id))?.vat;
       credited = {
         kind: orig.kind as 'invoice',
         status: orig.status as 'final',
@@ -575,6 +616,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
         alreadyCreditedCents: Number(prev?.sum ?? 0),
         creditedBefore,
         invoiced: invoicedPerCode(orig),
+        originalVat,
       };
       originalOpenCents = (await openAmounts(tx, ctx.administrationId, [orig.id])).get(orig.id) ?? 0;
       if (orig.number) creditedRef = { number: orig.number, invoiceDate: orig.invoiceDate };
@@ -619,7 +661,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
     });
     if (errors.length > 0) throw new FinalizationRefused('validation', errors.map((e) => e.message).join(' '), errors);
 
-    const totals = invoiceTotals(coreLines, defs, creditedBefore);
+    const totals = invoiceTotals(coreLines, defs, creditedBefore, originalVat);
     const dueDate = inv.kind === 'credit_note' ? inv.invoiceDate : addDays(inv.invoiceDate, contact.paymentTermDays ?? adm.defaultPaymentTermDays);
     let receiptId: string | null = null;
     if (inv.kind === 'invoice') {
@@ -663,7 +705,7 @@ export async function finalizeSalesInvoice(ctx: Ctx, input: { id: string; expect
       })
       .where(and(eq(salesInvoices.administrationId, ctx.administrationId), eq(salesInvoices.id, id)));
 
-    const entryLines = buildSalesInvoiceEntry({ kind: inv.kind as 'invoice' | 'credit_note', lines: coreLines, codes: defs, accounts: { debtors, vatPayable }, originalOpenCents, creditedBefore });
+    const entryLines = buildSalesInvoiceEntry({ kind: inv.kind as 'invoice' | 'credit_note', lines: coreLines, codes: defs, accounts: { debtors, vatPayable }, originalOpenCents, creditedBefore, originalVat });
     const codeIdByCode = new Map(codeRows.map((c) => [c.code, c.id]));
     const label = inv.kind === 'credit_note' ? 'Creditfactuur' : 'Factuur';
     const entry = await insertJournalEntry(tx, ctx.administrationId, {
@@ -801,7 +843,7 @@ async function invoiceView(tx: Tx, ctx: Ctx, id: string): Promise<InvoiceView> {
     seller = { name: adm.legalName ?? adm.name, addressLine1: adm.addressLine1, addressLine2: adm.addressLine2, postalCode: adm.postalCode, city: adm.city, countryCode: adm.countryCode, kvkNumber: adm.kvkNumber, vatId: adm.vatId, iban: adm.iban, email: adm.email, phone: adm.phone, invoiceFooter: adm.invoiceFooter, logoDocumentId: adm.logoDocumentId };
     buyer = { companyName: contact.companyName, attention: contact.attention, addressLine1: contact.addressLine1, addressLine2: contact.addressLine2, postalCode: contact.postalCode, city: contact.city, countryCode: contact.countryCode, vatId: contact.vatId, kvkNumber: contact.kvkNumber };
     const codes = vatCodeMap(lineRows.map((r) => toDef(r.code)));
-    const totals = invoiceTotals(lines, codes, await loadCreditedBefore(tx, ctx.administrationId, inv.creditedInvoiceId));
+    const totals = invoiceTotals(lines, codes, await loadCreditedBefore(tx, ctx.administrationId, inv.creditedInvoiceId), (await loadOpeningInvoice(tx, ctx.administrationId, inv.creditedInvoiceId))?.vat);
     // The stored totals of a draft are from its last save; another credit note may be final since.
     amounts = totals;
     let credited: VatSnapshot['credited'] = null;

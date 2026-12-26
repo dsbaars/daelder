@@ -111,6 +111,50 @@ describe('invoice totals: VAT per code over the summed base (B8)', () => {
     });
   });
 
+  describe('credit notes on an invoice from the opening balance take over the VAT of its own software (B167)', () => {
+    const at = (vatCode: string, baseCents: number, vatCents: number): CreditedVat => ({ vatCode, rateBps: codes.get(vatCode)!.rateBps, baseCents, vatCents });
+    /** Credits the parts one after another. Every way to the VAT must agree: the totals, the checks and the journal entry. */
+    const creditAll = (originalVat: CreditedVat[], parts: InvoiceLineInput[][]) => {
+      const total = originalVat.reduce((a, v) => a + v.baseCents + v.vatCents, 0);
+      const creditedBefore: CreditedVat[] = [];
+      let credited = 0;
+      const vat = parts.map((lines) => {
+        const t = invoiceTotals(lines, codes, creditedBefore, originalVat);
+        expect(validateFinalization(base({ kind: 'credit_note', lines, credited: { kind: 'invoice', status: 'final', sameContact: true, totalCents: total, alreadyCreditedCents: credited, creditedBefore, invoiced: originalVat, originalVat } }))).toEqual([]);
+        const entry = buildSalesInvoiceEntry({ kind: 'credit_note', lines, codes, accounts, originalOpenCents: total - credited, creditedBefore, originalVat });
+        expect(isBalanced(entry)).toBe(true);
+        expect(entry.filter((l) => l.openItem)).toMatchObject([{ accountId: 'D', amountCents: -t.totalCents, openItem: 'original' }]);
+        credited += t.totalCents;
+        creditedBefore.push(...t.perCode.map((c) => at(c.vatCode, c.baseCents, c.chargedVatCents)));
+        return t.perCode.map((c) => c.chargedVatCents);
+      });
+      return { vat, left: total - credited };
+    };
+
+    it.each<{ name: string; original: CreditedVat[]; parts: InvoiceLineInput[][]; vat: number[][]; left?: number }>([
+      { name: '3,06 with 0,63 (we calculate 0,64)', original: [at('V21', 306, 63)], parts: [[line(306, 'V21')]], vat: [[63]] },
+      { name: '2,97 with 0,63 (we calculate 0,62)', original: [at('V21', 297, 63)], parts: [[line(297, 'V21')]], vat: [[63]] },
+      { name: 'almost all of 3,06: not more VAT than was declared', original: [at('V21', 306, 63)], parts: [[line(305, 'V21')]], vat: [[63]], left: 1 },
+      { name: 'part and then the rest, VAT rounded down', original: [at('V21', 306, 63)], parts: [[line(305, 'V21')], [line(1, 'V21')]], vat: [[63], [0]] },
+      { name: 'part and then the rest, VAT rounded up', original: [at('V21', 297, 63)], parts: [[line(100, 'V21')], [line(100, 'V21')], [line(97, 'V21')]], vat: [[21], [21], [21]] },
+      { name: 'several codes at once', original: [at('V21', 306, 63), at('V9', 1050, 94)], parts: [[line(306, 'V21'), line(1050, 'V9')]], vat: [[63, 94]] },
+      { name: 'several codes, one after another', original: [at('V21', 297, 63), at('V9', 1050, 94), at('VVRIJ', 5000, 0)], parts: [[line(100, 'V21'), line(5000, 'VVRIJ')], [line(1050, 'V9')], [line(197, 'V21')]], vat: [[21, 0], [94], [42]] },
+      { name: 'two groups in the file at one code', original: [at('V21', 153, 31), at('V21', 153, 32)], parts: [[line(306, 'V21')]], vat: [[63]] },
+      { name: 'no VAT at all in the file', original: [at('V21', 200, 0)], parts: [[line(50, 'V21')], [line(150, 'V21')]], vat: [[0], [0]] },
+    ])('$name', ({ original, parts, vat, left }) => expect(creditAll(original, parts)).toEqual({ vat, left: left ?? 0 }));
+
+    it('still refuses more than was invoiced', () => {
+      const originalVat = [at('V21', 306, 63)];
+      const credited = { kind: 'invoice' as const, status: 'final' as const, sameContact: true, totalCents: 369, alreadyCreditedCents: 0, invoiced: originalVat, originalVat };
+      expect(errorCodes(base({ kind: 'credit_note', lines: [line(307, 'V21')], credited }))).toContain('credited');
+    });
+
+    it('changes nothing for an ordinary invoice or an open item from an auditfile', () => {
+      expect(invoiceTotals([line(306, 'V21')], codes, [], []).vatCents).toBe(64);
+      expect(invoiceTotals([line(306, 'V21')], codes).vatCents).toBe(64);
+    });
+  });
+
   it('a credit note is negative when signed', () => {
     expect(signedAmount('credit_note', 12100)).toBe(-12100);
     expect(signedAmount('invoice', 12100)).toBe(12100);

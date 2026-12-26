@@ -1,6 +1,7 @@
 import { mkdir, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseGateway } from './client-ip';
+import { type MailEnvironment, mailSetup } from './mail/config';
 
 /**
  * What the person who runs this installation should know (PLAN.md fase 8, B93): shown on the dashboard and
@@ -8,7 +9,7 @@ import { parseGateway } from './client-ip';
  * about an update without a backup goes through a file next to the documents, which survives a new container.
  */
 export interface SystemNotice {
-  code: 'update_without_backup' | 'backup_incomplete' | 'untrusted_proxy' | 'insecure_address';
+  code: 'update_without_backup' | 'backup_incomplete' | 'untrusted_proxy' | 'insecure_address' | 'mail_settings';
   title: string;
   message: string;
 }
@@ -112,7 +113,7 @@ export function isInsecureAddress(appUrl: string): boolean {
   return protocol === 'http:' && !/^(localhost|.+\.localhost|127\.\d+\.\d+\.\d+|\[::1\])$/.test(hostname);
 }
 
-export async function systemNotices(env: { APP_URL?: string; STORAGE_DIR?: string; BACKUP_DIR?: string } = process.env as Record<string, string>): Promise<SystemNotice[]> {
+export async function systemNotices(env: { APP_URL?: string; STORAGE_DIR?: string; BACKUP_DIR?: string } & MailEnvironment = process.env as Record<string, string>): Promise<SystemNotice[]> {
   const out: SystemNotice[] = [];
   const update = await updateNotice(path.resolve(env.STORAGE_DIR ?? './storage'), env.BACKUP_DIR);
   if (update) out.push(update);
@@ -134,6 +135,14 @@ export async function systemNotices(env: { APP_URL?: string; STORAGE_DIR?: strin
       code: 'insecure_address',
       title: 'Je verbinding is niet versleuteld',
       message: `Het adres ${env.APP_URL} gebruikt http. Anderen op het netwerk kunnen meelezen en passkeys werken er niet. Gebruik https; hoe dat moet staat in docs/deploy.md.`,
+    });
+  }
+  const mail = await mailSetup(env);
+  if (mail.state === 'invalid') {
+    out.push({
+      code: 'mail_settings',
+      title: 'De app kan geen e-mail versturen',
+      message: `${mail.problems.join(' ')} Pas je .env aan en start opnieuw; hoe dat moet staat in docs/deploy.md.`,
     });
   }
   return out;

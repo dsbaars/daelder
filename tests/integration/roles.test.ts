@@ -14,6 +14,7 @@ import * as journal from '../../src/services/journal';
 import * as accounts from '../../src/services/ledger-accounts';
 import * as ledgerImport from '../../src/services/ledger-import';
 import * as manual from '../../src/services/manual-entries';
+import * as payments from '../../src/services/payment-connections';
 import * as members from '../../src/services/members';
 import { type Action, type MembershipRole, PERMISSIONS, ROLES, can, refusal } from '../../src/services/permissions';
 import * as products from '../../src/services/products';
@@ -118,6 +119,11 @@ const CALLS: Record<Action, (p: Person) => Promise<unknown>> = {
   'vat_code.update': ({ ctx }) => vat.updateVatCode(ctx, { id: id(), name: 'x' }),
   'bank_account.create': ({ ctx }) => bank.createBankAccount(ctx, { iban: 'geen iban', name: 'x' }),
   'bank_account.update': ({ ctx }) => bank.updateBankAccount(ctx, { id: id(), name: 'x' }),
+  'payment_connection.fetch': ({ ctx }) => payments.fetchProviderTransactions(ctx, { bankAccountId: id() }),
+  'bank_transaction.add': ({ ctx }) => payments.addProviderTransaction(ctx, { bankAccountId: id(), date: '2026-06-01', amountCents: -100, description: 'x' }),
+  'payment_connection.create': ({ ctx }) => payments.createPaymentConnection(ctx, { serverUrl: 'http://localhost', storeId: 'x', apiKey: 'x'.repeat(40) }),
+  'payment_connection.update': ({ ctx }) => payments.updatePaymentConnection(ctx, { bankAccountId: id(), apiKey: 'x'.repeat(40) }),
+  'payment_connection.disconnect': ({ ctx }) => payments.disconnectPaymentConnection(ctx, { bankAccountId: id() }),
   'administration.update': ({ ctx }) => admin.updateAdministration(ctx, { city: 'Gouda' }),
   'administration.upload_logo': ({ ctx }) => uploadLogo(ctx, { filename: 'logo.png', mimeType: 'image/png', bytes: PNG }),
   'administration.remove_logo': ({ ctx }) => removeLogo(ctx),

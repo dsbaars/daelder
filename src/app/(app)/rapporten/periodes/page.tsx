@@ -39,6 +39,16 @@ function Blockers({ b, year, quarter }: { b: ClosingBlockers; year: number; quar
       </li>,
     );
   }
+  if (b.unfetchedProviderAccounts > 0) {
+    items.push(
+      <li key="provider">
+        {b.unfetchedProviderAccounts} rekening{b.unfetchedProviderAccounts === 1 ? '' : 'en'} bij een betaalprovider {b.unfetchedProviderAccounts === 1 ? 'is' : 'zijn'} na dit kwartaal nog niet opgehaald, dus er kan een betaling ontbreken.{' '}
+        <Link className="underline underline-offset-4" href="/bank">
+          Ophalen bij Bank
+        </Link>
+      </li>,
+    );
+  }
   if (b.draftPurchaseDocuments > 0) {
     items.push(
       <li key="drafts">

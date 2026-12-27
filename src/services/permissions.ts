@@ -37,6 +37,7 @@ export const PERMISSIONS = {
   'purchase_document.update': 'preparer',
   'purchase_document.delete': 'preparer',
   'bank_file.import': 'preparer',
+  'payment_connection.fetch': 'preparer',
 
   // Booking and reversing receipts and bank transactions, booking rules
   'purchase_document.book': 'bookkeeper',
@@ -46,6 +47,7 @@ export const PERMISSIONS = {
   'bank_transaction.book': 'bookkeeper',
   'bank_transaction.reverse': 'bookkeeper',
   'bank_transaction.confirm_proposals': 'bookkeeper',
+  'bank_transaction.add': 'bookkeeper',
   'booking_rule.create': 'bookkeeper',
   'booking_rule.update': 'bookkeeper',
   'booking_rule.delete': 'bookkeeper',
@@ -76,6 +78,10 @@ export const PERMISSIONS = {
   'administration.remove_logo': 'owner',
   'administration.invoice_numbering': 'owner',
   'administration.onboard': 'owner',
+  // The connection to a payment provider and its key (B182)
+  'payment_connection.create': 'owner',
+  'payment_connection.update': 'owner',
+  'payment_connection.disconnect': 'owner',
   // The partners of a vof or maatschap and their percentages; dividing a result is part of fiscal_year.close
   'partner.update': 'owner',
   // Who has access

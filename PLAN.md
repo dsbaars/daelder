@@ -49,6 +49,7 @@ de actuele documentatie. Fiscale keuzes met bron staan in docs/beslissingen.md
 - [x] Fase 15: stichting en vereniging (26-12-2026). Afwijkingen staan onder "Fase 15: stichting en vereniging" in paragraaf 9: een
   voorgeschoten bon is een schuld per persoon op rekening 1650, er zijn geen nieuwe MCP-tools, wie iets aan een reserve of fonds
   toevoegt boekt dat zelf (B148), en migratie 0021. De boekhoud-reviewer heeft geen open bevindingen.
+- [ ] Fase 16: rekening bij een betaalprovider, eerst BTCPay Server (issue #42). Uitgewerkt onder "Fase 16" in paragraaf 9.
 
 Fase 8 t/m 15 zijn uitgewerkt op 24-12-2026, met een goal-prompt per fase, onder "Fase 8 t/m 15" in paragraaf 9.
 
@@ -385,12 +386,13 @@ op memoriaalregels in v1.
 
 ### 5.5 Bank
 
-**bank_accounts**: `iban` (uniek per administratie), `name`, `ledger_account_id`
+**bank_accounts**: `iban` (uniek per administratie; leeg bij een betaalprovider), `provider` (leeg of `btcpay`;
+precies een van de twee is gevuld en dat wijzigt niet), `name`, `ledger_account_id`
 (uniek), `import_start_date` (transacties van voor die datum worden overgeslagen;
 die zitten in de geimporteerde historie).
 
-**bank_imports**: `bank_account_id`, `document_id`, `format` (`camt053`, `ing_csv`;
-later `psd2`), `period_start`, `period_end`, `opening_balance_cents`,
+**bank_imports**: `bank_account_id`, `document_id`, `format` (`camt053`, `ing_csv`,
+`btcpay`, `manual`; later `psd2`), `period_start`, `period_end`, `opening_balance_cents`,
 `closing_balance_cents`, `parsed_count`, `inserted_count`, `duplicate_count`.
 
 **bank_transactions**: `bank_account_id`, `import_id`, `booking_date`, `value_date`,
@@ -401,6 +403,11 @@ later `psd2`), `period_start`, `period_end`, `opening_balance_cents`,
 - `UNIQUE (administration_id, bank_account_id, dedupe_key, dedupe_seq)`.
 - Trigger: de verwijzing in `journal_entry_id` moet een post zijn met dit
   `bank_transaction_id`.
+
+**payment_connections** (0023): `bank_account_id` (uniek), `external_account` (het store-ID, uniek per administratie),
+`server_url`, `secret_ciphertext` (de versleutelde API-sleutel; leeg is ontkoppeld), `fetch_from` (vanaf wanneer de volgende
+keer wordt gevraagd), `last_fetched_at`. Alleen bij een rekening met een `provider`; een trigger bewaakt dat en houdt
+rekening en store vast. De export laat `secret_ciphertext` weg.
 
 **booking_rules**: `name`, `priority`, `match_field` (`counterparty_name`,
 `counterparty_iban`, `description`), `match_operator` (`contains`, `equals`),
@@ -425,7 +432,8 @@ ontbrekende transactie alsnog toe.
 
 **Een bron, later meer.** Parsers leveren `ParsedStatement` (rekening, saldi,
 transacties). De importservice kent alleen dat type; een PSD2-koppeling wordt later
-een extra bron met dezelfde uitvoer.
+een extra bron met dezelfde uitvoer. Een betaalprovider gebruikt dat type niet: hij heeft geen IBAN en geen saldi, en
+elke betaling heeft een eigen vast kenmerk. `dedupe_key` is daar de hash van provider en kenmerk, met `dedupe_seq` 0.
 
 ### 5.6 Afsluiten en importeren
 
@@ -639,6 +647,7 @@ creditfactuur is daardoor exact het spiegelbeeld van het origineel.
 | 11 | | `create_result_appropriation_draft`, `reverse_private_payment` |
 | 12 | `list_audit_log` | |
 | 14 | `list_partners`, `get_partner_capital` | |
+| 16 | | `fetch_provider_transactions`, `add_provider_transaction` |
 
 Niet via MCP: factuur definitief maken, memoriaal definitief maken, periode of jaar
 afsluiten, XAF-import, alles wat verwijdert, instellingen, grootboekschema en
@@ -1660,6 +1669,38 @@ Uitgevoerd (26-12-2026), met deze afwijkingen en keuzes (B145-B151, open vragen 
 ```text
 /goal Fase 15 uit PLAN.md is af: een stichting zonder btw en een vereniging met btw werken van onboarding tot jaarafsluiting in de UI en via MCP, het resultaat gaat naar het vrije vermogen terwijl bestemmingsreserves en fondsen blijven staan, privé boeken is onmogelijk, een voorgeschoten bon staat als schuld op de balans, en de staat van baten en lasten en de balans kloppen met met de hand uitgerekende testadministraties in tests/fixtures/verwacht. Andere rechtsvormen geven dezelfde cijfers als ervoor. De boekhoud-reviewer heeft geen open bevindingen meer. De updatetest slaagt vanaf elke uitgebrachte versie. Bewijs: pnpm typecheck, pnpm lint, pnpm test en pnpm test:e2e tonen exit 0 in dit gesprek en fase 15 is afgevinkt in PLAN.md. Van de bestaande tests zijn alleen de regels aangepast die het plan bij fase 15 noemt. Of stop na 40 beurten en vat samen wat nog open staat.
 ```
+
+### Fase 16: rekening bij een betaalprovider
+
+Aanleiding: issue #42. SPEC.md: een rekening bij een betaalprovider komt bij de bank (punt 7); van online betalen blijven een
+betaallink, automatisch ophalen, terugbetalen, incasso en het resultaat op bitcoin buiten scope.
+
+Op te leveren:
+- **Een rekening zonder IBAN** met een eigen grootboekrekening. Alles na het ophalen is de gewone bankstroom: suggesties,
+  boeken, terugdraaien. Er wordt niets vanzelf geboekt.
+- **BTCPay Server:** de betalingen op facturen via de Greenfield API, in euro's tegen de koers van de betaling (B180, B181).
+- **De API-sleutel** staat versleuteld in de database (B182). De app maakt alleen verbinding over https met openbare adressen (B183).
+- **Met de hand:** een transactie die de provider niet meldt, zoals verkochte bitcoin (B185).
+- **Rechten:** koppelen, sleutel wijzigen en ontkoppelen alleen door de eigenaar en alleen in de app; ophalen vanaf Klaarzetten;
+  toevoegen vanaf Volledig.
+- **Afsluiten** wacht tot een gekoppelde rekening na de periode is opgehaald (B187).
+- **Bestaande installaties:** `SECRETS_KEY` is optioneel. Zonder die regel in `.env` werkt alles als voorheen en legt het
+  koppelen uit wat er moet gebeuren.
+
+Gebouwd (27-12-2026), migratie 0023, B180-B187, open vragen O35 en O36. Wat anders ging dan gedacht:
+
+- **Afronden** gebeurt op het lopende totaal en niet naar het factuurbedrag toe. Dat laatste verborg een echt tekort van een cent.
+- **Afsluiten** kijkt nu ook of er is opgehaald. Dat kwam uit de review.
+- **Grenzen** aan tijd, omvang en aantal betalingen per keer ophalen. Ook dat kwam uit de review: een kwaadwillende server kon de app
+  vastzetten.
+- **Nog niet gezien:** een echte betaling. Koppelen en ophalen zijn geprobeerd met een BTCPay Server op testnet, maar de facturen daar
+  waren nog niet betaald. Het antwoord met een betaling komt uit de documentatie van BTCPay.
+
+Volgt later, elk apart: Mollie, periodiek ophalen (dan moet een melding over een factuur die niet kon binnenkomen blijven staan), een betaallink met QR-code op de factuur, webhooks.
+
+Te wijzigen bestaande tests: de drie rollentests krijgen regels voor de nieuwe acties en tools
+(`tests/integration/roles.test.ts`, `tests/mcp/roles.test.ts`, `tests/helpers/roles.ts`), en `tests/integration/ledger-import.test.ts`
+krijgt een aanpassing in het type, omdat `iban` leeg kan zijn.
 
 ## 10. Risico's
 

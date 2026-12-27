@@ -68,6 +68,9 @@ export const TOOL_MANIFEST = {
   // Phase 14
   list_partners: { phase: 14, access: 'read' },
   get_partner_capital: { phase: 14, access: 'read' },
+  // Phase 16
+  fetch_provider_transactions: { phase: 16, access: 'write' },
+  add_provider_transaction: { phase: 16, access: 'write' },
 } as const satisfies Record<string, { phase: number; access: ToolAccess }>;
 
 export type ToolName = keyof typeof TOOL_MANIFEST;

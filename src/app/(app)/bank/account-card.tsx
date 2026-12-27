@@ -12,6 +12,7 @@ import { Input } from '@/components/ui/input';
 import { formatDateNl } from '@/core/sales-invoice';
 import type { BankAccount } from '@/services/bank';
 import { archiveBankAccount, saveBankAccount } from './actions';
+import { ProviderAccount } from './provider-account';
 
 export function AccountCard({ account }: { account: BankAccount }) {
   const router = useRouter();
@@ -29,7 +30,7 @@ export function AccountCard({ account }: { account: BankAccount }) {
       <div className="flex flex-col gap-1">
         <h3 id={`account-${id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 text-lg">
           <span>{account.name}</span>
-          <span className="font-sans text-sm font-normal tracking-normal text-muted-foreground tabular-nums [font-stretch:normal]" data-testid="bank-account-iban">{account.iban}</span>
+          {account.iban && <span className="font-sans text-sm font-normal tracking-normal text-muted-foreground tabular-nums [font-stretch:normal]" data-testid="bank-account-iban">{account.iban}</span>}
           <Badge variant="outline" className={account.unprocessedCount > 0 ? 'border-mark bg-mark text-mark-foreground' : undefined} data-testid="unprocessed-count">{account.unprocessedCount} onverwerkt</Badge>
         </h3>
         <p className="text-sm text-muted-foreground">
@@ -37,6 +38,7 @@ export function AccountCard({ account }: { account: BankAccount }) {
           {account.lastBookingDate ? `, laatste boeking ${formatDateNl(account.lastBookingDate)}` : ''}
         </p>
       </div>
+      {account.connection && <ProviderAccount account={{ ...account, connection: account.connection }} />}
       <div className="flex flex-col gap-3">
         <form
           className="flex flex-col gap-3"
@@ -74,7 +76,7 @@ export function AccountCard({ account }: { account: BankAccount }) {
               className="h-10 px-0"
               disabled={pending}
               onClick={() => {
-                if (!window.confirm(`Rekening ${account.iban} archiveren? Ze verdwijnt uit dit overzicht en importeert niets meer. Geboekte transacties blijven staan.`)) return;
+                if (!window.confirm(`Rekening ${account.iban ?? account.name} archiveren? Ze verdwijnt uit dit overzicht en ${account.provider ? 'haalt niets meer op' : 'importeert niets meer'}. Geboekte transacties blijven staan.`)) return;
                 setError(null);
                 run(async () => {
                   const r = await archiveBankAccount(id, true);

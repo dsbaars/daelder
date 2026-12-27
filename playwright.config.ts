@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// e2e runs on its own dev server (port 3200, build folder .next-e2e) with a mocked extraction, so it
-// never calls the Claude API and can run next to `pnpm dev` (3000) and the local production app (3100).
+// e2e runs on its own dev server (port 3200, build folder .next-e2e) with a mocked extraction and a mocked payment
+// provider, so it never calls the Claude API or a BTCPay Server and can run next to `pnpm dev` (3000) and the local production app (3100).
 // It never reuses a running server: that could be the production app with real bookkeeping data.
 const port = Number(process.env.E2E_PORT ?? 3200);
 const baseURL = `http://localhost:${port}`;
@@ -19,7 +19,7 @@ export default defineConfig({
   webServer: {
     command: `pnpm exec next dev -p ${port}`,
     url: `${baseURL}/login`,
-    env: { NEXT_DIST_DIR: '.next-e2e', EXTRACTION_MOCK: '1', APP_URL: baseURL, BACKUP_DIR: E2E_BACKUP_DIR },
+    env: { NEXT_DIST_DIR: '.next-e2e', EXTRACTION_MOCK: '1', PAYMENT_PROVIDER_MOCK: '1', SECRETS_KEY: 'e2e-secrets-key-invented-0123456789abcdef', APP_URL: baseURL, BACKUP_DIR: E2E_BACKUP_DIR },
     reuseExistingServer: false,
     timeout: 120_000,
   },

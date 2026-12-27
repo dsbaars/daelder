@@ -54,10 +54,10 @@ const CSV_NOTE =
   'Tekst die als formule zou beginnen (=, +, -, @, tab) en geen getal is, kreeg een apostrof ervoor.';
 
 /**
- * Left out: the hash of an invitation link, and stored answers, which hold links that work for a few minutes for
- * whoever has them. Neither is bookkeeping.
+ * Left out: the hash of an invitation link, the key of a payment provider, and stored answers, which hold links that
+ * work for a few minutes for whoever has them. None of them is bookkeeping.
  */
-const NOT_EXPORTED: Record<string, readonly string[]> = { invitations: ['token_hash'], idempotency_keys: ['response'] };
+const NOT_EXPORTED: Record<string, readonly string[]> = { invitations: ['token_hash'], idempotency_keys: ['response'], payment_connections: ['secret_ciphertext'] };
 
 /** One CSV per table, rows of the active administration only (RLS plus an explicit filter). */
 async function tablesCsv(tx: Tx): Promise<ZipEntry[]> {

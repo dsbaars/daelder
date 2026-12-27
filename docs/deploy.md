@@ -163,6 +163,26 @@ hetzelfde e-mailadres en zonder `--administration`; je krijgt een nieuwe registr
 - **Een limiet bij de AI-provider.** Laat je bonnen uitlezen, stel dan bij de provider een maximumbedrag per maand in.
 - **Toegang tot de server.** Wie daar in kan, kan bij alle boekingen en kan een registratielink maken.
 
+### Een betaalprovider koppelen
+
+Daelder haalt betalingen op bij je eigen BTCPay Server. De API-sleutel daarvan staat versleuteld in de database, met
+`SECRETS_KEY` uit `.env`. Een nieuwe installatie heeft die regel al. Is je `.env` ouder, voeg hem dan een keer toe in de map
+van Daelder en start de app opnieuw:
+
+```bash
+grep -q '^SECRETS_KEY=' .env || printf '\nSECRETS_KEY=%s\n' "$(openssl rand -hex 32)" >> .env
+docker compose up -d
+```
+
+Bouw je het image zelf, dan is het bestand `.env.prod` en de laatste opdracht `pnpm prod up -d`.
+
+- Bewaar `.env` bij je backups. Zet je een backup terug zonder dezelfde `SECRETS_KEY`, dan blijven alle transacties en
+  boekingen staan, maar moet de eigenaar de API-sleutel opnieuw invullen.
+- Maak in BTCPay Server een sleutel met alleen `btcpay.store.canviewinvoices` en `btcpay.store.canviewpaymentrequests`, voor
+  alleen deze store. Daelder leest alleen. Kan een sleutel meer, dan zegt de app dat bij het koppelen.
+- De server moet via https op een openbaar adres bereikbaar zijn. Een adres op je eigen netwerk weigert de app.
+- Koppelen doet de eigenaar bij **Bank**. Ophalen gaat met de knop **Nu ophalen**, niet vanzelf.
+
 ### Iemand toegang geven, zoals je boekhouder
 
 De app moet voor die persoon bereikbaar zijn: zie [hierboven](#wat-de-app-doet) voor een openbaar adres, of gebruik een VPN.
@@ -287,6 +307,7 @@ is van een tabel.
 | `POSTGRES_PASSWORD` | wachtwoord van de superuser in de `db`-container |
 | `DATABASE_SUPERUSER_URL`, `DATABASE_OWNER_URL`, `DATABASE_APP_URL`, `DATABASE_AUTH_URL`, `DATABASE_BACKUP_URL` | de vijf rollen; host `db` |
 | `BETTER_AUTH_SECRET` | sessies en tokens; wijzigen logt iedereen uit |
+| `SECRETS_KEY` | versleutelt de API-sleutels van betaalproviders; zie [Een betaalprovider koppelen](#een-betaalprovider-koppelen) |
 | `TRUSTED_PROXIES` | proxy's waarvan de app het adres van de bezoeker gelooft; zie [hierboven](#vanaf-andere-apparaten-en-op-internet) |
 | `DAELDER_DOMAIN`, `COMPOSE_PROFILES=https` | alleen bij het kant-en-klare image: Caddy met een certificaat voor dit domein |
 | `BACKUP_EVERY_HOURS` | interval van de backupservice (standaard 24) |

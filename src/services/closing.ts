@@ -36,6 +36,8 @@ export type VatReturnRubrics = z.infer<typeof vatReturnRubricsSchema>;
 export const closingBlockersSchema = z.object({
   /** Unprocessed bank transactions in the period, also of archived bank accounts. */
   unprocessedBankTransactions: z.number().int(),
+  /** Connected accounts at a payment provider that were not fetched since the end of the period: a payment may be missing (B187). */
+  unfetchedProviderAccounts: z.number().int(),
   /** Draft purchase documents dated (invoice or delivery date) in the period, or without any date (B40). */
   draftPurchaseDocuments: z.number().int(),
   /** The quarter before this one is not closed yet (quarters close in order, B32). */
@@ -211,6 +213,7 @@ async function computeQuarter(tx: Tx, ctx: Ctx, y: number, q: number): Promise<Q
     accounts,
     blockers: {
       unprocessedBankTransactions: counts.bank,
+      unfetchedProviderAccounts: counts.unfetched,
       draftPurchaseDocuments: counts.drafts,
       previousQuarterOpen: previousOpen ? { year: prev.year, quarter: prev.quarter } : null,
       notEnded: end >= today(),
@@ -224,16 +227,21 @@ async function computeQuarter(tx: Tx, ctx: Ctx, y: number, q: number): Promise<Q
 
 /**
  * What blocks closing a period (B32, B40): unprocessed bank transactions in it (also of archived bank
- * accounts) and draft purchase documents dated in it or without any date. Draft sales invoices and
+ * accounts), accounts at a payment provider that were not fetched after it, and draft purchase documents dated in it or without any date. Draft sales invoices and
  * memoriaal entries are counted but do not block: they can be re-dated, and the database refuses a
  * date in a closed period when they are finalized or posted.
  */
-async function periodCounts(tx: Tx, ctx: Ctx, start: string, end: string): Promise<{ bank: number; drafts: number; draftSales: number; draftManual: number }> {
-  const r = await tx.execute<{ bank: number; drafts: number; draft_sales: number; draft_manual: number }>(sql`
+async function periodCounts(tx: Tx, ctx: Ctx, start: string, end: string): Promise<{ bank: number; unfetched: number; drafts: number; draftSales: number; draftManual: number }> {
+  const r = await tx.execute<{ bank: number; unfetched: number; drafts: number; draft_sales: number; draft_manual: number }>(sql`
     select
       (select count(*)::int from bank_transactions t
         where t.administration_id = ${ctx.administrationId} and t.journal_entry_id is null
           and t.booking_date between ${start}::date and ${end}::date) as bank,
+      (select count(*)::int from payment_connections c
+         join bank_accounts a on a.administration_id = c.administration_id and a.id = c.bank_account_id
+        where c.administration_id = ${ctx.administrationId} and c.secret_ciphertext is not null and a.archived_at is null
+          and (a.import_start_date is null or a.import_start_date <= ${end}::date)
+          and (c.last_fetched_at is null or (c.last_fetched_at at time zone 'Europe/Amsterdam')::date <= ${end}::date)) as unfetched,
       (select count(*)::int from purchase_documents d
         where d.administration_id = ${ctx.administrationId} and d.status = 'draft'
           and (d.invoice_date between ${start}::date and ${end}::date or d.delivery_date between ${start}::date and ${end}::date
@@ -245,11 +253,11 @@ async function periodCounts(tx: Tx, ctx: Ctx, start: string, end: string): Promi
         where m.administration_id = ${ctx.administrationId} and m.status = 'draft'
           and m.date between ${start}::date and ${end}::date) as draft_manual`);
   const row = r.rows[0];
-  return { bank: row?.bank ?? 0, drafts: row?.drafts ?? 0, draftSales: row?.draft_sales ?? 0, draftManual: row?.draft_manual ?? 0 };
+  return { bank: row?.bank ?? 0, unfetched: row?.unfetched ?? 0, drafts: row?.drafts ?? 0, draftSales: row?.draft_sales ?? 0, draftManual: row?.draft_manual ?? 0 };
 }
 
 const hasBlockers = (b: ClosingBlockers) =>
-  b.unprocessedBankTransactions > 0 || b.draftPurchaseDocuments > 0 || b.previousQuarterOpen !== null || b.notEnded || b.beforeBookkeepingStart || b.vatAccountsMismatch;
+  b.unprocessedBankTransactions > 0 || b.unfetchedProviderAccounts > 0 || b.draftPurchaseDocuments > 0 || b.previousQuarterOpen !== null || b.notEnded || b.beforeBookkeepingStart || b.vatAccountsMismatch;
 
 function blockerMessage(b: ClosingBlockers): string {
   const parts: string[] = [];
@@ -257,6 +265,7 @@ function blockerMessage(b: ClosingBlockers): string {
   if (b.beforeBookkeepingStart) parts.push('het kwartaal ligt voor de startdatum van de boekhouding');
   if (b.previousQuarterOpen) parts.push(`sluit eerst Q${b.previousQuarterOpen.quarter} ${b.previousQuarterOpen.year} af`);
   if (b.unprocessedBankTransactions > 0) parts.push(`${b.unprocessedBankTransactions} onverwerkte banktransactie(s) in het kwartaal (ook van gearchiveerde rekeningen)`);
+  if (b.unfetchedProviderAccounts > 0) parts.push(`${b.unfetchedProviderAccounts} rekening(en) bij een betaalprovider zijn na het kwartaal nog niet opgehaald`);
   if (b.draftPurchaseDocuments > 0) parts.push(`${b.draftPurchaseDocuments} conceptbon(nen) in het kwartaal of zonder datum`);
   if (b.vatAccountsMismatch) parts.push('op Te betalen of Te vorderen btw staan boekingen zonder btw-rubriek; boek die tegen in hetzelfde kwartaal');
   return `Dit kwartaal kan nog niet worden afgesloten: ${parts.join('; ')}.`;
@@ -481,6 +490,7 @@ export async function closeFiscalYear(ctx: Ctx, input: z.input<typeof closeFisca
     const counts = await periodCounts(tx, ctx, first, last);
     const blocking: string[] = [];
     if (counts.bank > 0) blocking.push(`${counts.bank} onverwerkte banktransactie(s) in het jaar (ook van gearchiveerde rekeningen)`);
+    if (counts.unfetched > 0) blocking.push(`${counts.unfetched} rekening(en) bij een betaalprovider zijn na het jaar nog niet opgehaald`);
     if (counts.drafts > 0) blocking.push(`${counts.drafts} conceptbon(nen) in het jaar of zonder datum`);
     if (blocking.length > 0) throw new ServiceError('validation', `Boekjaar ${data.year} kan nog niet worden afgesloten: ${blocking.join('; ')}.`, counts);
     // The previous year must be closed (full lock), unless it lies entirely before the start (B40).

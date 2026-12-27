@@ -37,6 +37,7 @@ import {
   journalEntries,
   journalLines,
   ledgerAccounts,
+  paymentConnections,
   purchaseDocuments,
   salesInvoices,
   vatCodes,
@@ -65,9 +66,17 @@ const uuid = z.uuid();
 
 // ===== Schemas =====
 
+export const PROVIDERS = ['btcpay'] as const;
+export type Provider = (typeof PROVIDERS)[number];
+
 export const bankAccountSchema = z.object({
   id: z.uuid(),
-  iban: z.string(),
+  iban: z.string().nullable().describe('Leeg bij een rekening bij een betaalprovider.'),
+  provider: z.enum(PROVIDERS).nullable().describe('De betaalprovider waar deze rekening is (btcpay: BTCPay Server); leeg bij een bank.'),
+  connection: z
+    .object({ serverUrl: z.string(), storeId: z.string(), connected: z.boolean(), lastFetchedAt: z.string().nullable() })
+    .nullable()
+    .describe('Alleen bij een betaalprovider: waar de transacties vandaan komen en wanneer ze voor het laatst zijn opgehaald.'),
   name: z.string(),
   ledgerAccountId: z.uuid(),
   ledgerAccountCode: z.string(),
@@ -442,6 +451,7 @@ export async function listBankAccounts(ctx: Ctx, input: { includeArchived?: bool
     const rows = await tx
       .select({
         a: bankAccounts,
+        c: paymentConnections,
         code: ledgerAccounts.code,
         unprocessed: sql<number>`(select count(*)::int from bank_transactions t where t.administration_id = ${bankAccounts.administrationId} and t.bank_account_id = ${bankAccounts.id} and t.journal_entry_id is null)`,
         total: sql<number>`(select count(*)::int from bank_transactions t where t.administration_id = ${bankAccounts.administrationId} and t.bank_account_id = ${bankAccounts.id})`,
@@ -449,12 +459,15 @@ export async function listBankAccounts(ctx: Ctx, input: { includeArchived?: bool
       })
       .from(bankAccounts)
       .innerJoin(ledgerAccounts, and(eq(ledgerAccounts.administrationId, bankAccounts.administrationId), eq(ledgerAccounts.id, bankAccounts.ledgerAccountId)))
+      .leftJoin(paymentConnections, and(eq(paymentConnections.administrationId, bankAccounts.administrationId), eq(paymentConnections.bankAccountId, bankAccounts.id)))
       .where(and(eq(bankAccounts.administrationId, ctx.administrationId), includeArchived ? undefined : isNull(bankAccounts.archivedAt)))
       .orderBy(asc(ledgerAccounts.code));
     return {
       items: rows.map((r) => ({
         id: r.a.id,
         iban: r.a.iban,
+        provider: r.a.provider as Provider | null,
+        connection: r.c && { serverUrl: r.c.serverUrl, storeId: r.c.externalAccount, connected: r.c.secretCiphertext !== null, lastFetchedAt: r.c.lastFetchedAt?.toISOString() ?? null },
         name: r.a.name,
         ledgerAccountId: r.a.ledgerAccountId,
         ledgerAccountCode: r.code,
@@ -468,18 +481,21 @@ export async function listBankAccounts(ctx: Ctx, input: { includeArchived?: bool
   });
 }
 
-/** The ledger account for a new bank account: 1000 Bank if still free, else a new account 1010, 1020, ... */
-async function ledgerForNewBankAccount(tx: Tx, ctx: Ctx, name: string): Promise<string> {
+/**
+ * The ledger account for a new bank account: 1000 Bank if still free, else a new account 1010, 1020, ...
+ * An account at a payment provider leaves 1000 for the bank.
+ */
+async function ledgerForNewBankAccount(tx: Tx, ctx: Ctx, name: string, provider: Provider | null): Promise<string> {
   const accounts = await tx.select().from(ledgerAccounts).where(eq(ledgerAccounts.administrationId, ctx.administrationId));
   const used = new Set((await tx.select({ id: bankAccounts.ledgerAccountId }).from(bankAccounts).where(eq(bankAccounts.administrationId, ctx.administrationId))).map((r) => r.id));
-  const free = accounts.find((a) => a.code === '1000' && a.type === 'asset' && !a.systemRole && !a.archivedAt && !used.has(a.id));
+  const free = provider ? undefined : accounts.find((a) => a.code === '1000' && a.type === 'asset' && !a.systemRole && !a.archivedAt && !used.has(a.id));
   if (free && !(await hasOwnLines(tx, ctx, free.id))) return free.id;
   const codes = new Set(accounts.map((a) => a.code));
   for (let n = 1010; n < 1090; n += 10) {
     if (codes.has(String(n))) continue;
     const [row] = await tx
       .insert(ledgerAccounts)
-      .values({ administrationId: ctx.administrationId, code: String(n), name: `Bank ${name}`.slice(0, 100), type: 'asset', closesAtYearEnd: false })
+      .values({ administrationId: ctx.administrationId, code: String(n), name: (provider ? name : `Bank ${name}`).slice(0, 100), type: 'asset', closesAtYearEnd: false })
       .returning({ id: ledgerAccounts.id });
     return row!.id;
   }
@@ -503,10 +519,11 @@ async function hasOwnLines(tx: Tx, ctx: Ctx, ledgerAccountId: string): Promise<b
   return !!row;
 }
 
-async function insertBankAccount(tx: Tx, ctx: Ctx, input: { iban: string; name: string; ledgerAccountId?: string; importStartDate?: string | null }) {
-  const iban = normalizeIban(input.iban);
-  if (!iban || !/^[A-Z0-9]{5,34}$/.test(iban)) throw new ServiceError('validation', 'Ongeldig IBAN.');
-  const ledgerAccountId = input.ledgerAccountId ?? (await ledgerForNewBankAccount(tx, ctx, input.name));
+export async function insertBankAccount(tx: Tx, ctx: Ctx, input: ({ iban: string } | { provider: Provider }) & { name: string; ledgerAccountId?: string; importStartDate?: string | null }) {
+  const provider = 'provider' in input ? input.provider : null;
+  const iban = 'iban' in input ? normalizeIban(input.iban) : null;
+  if (!provider && (!iban || !/^[A-Z0-9]{5,34}$/.test(iban))) throw new ServiceError('validation', 'Ongeldig IBAN.');
+  const ledgerAccountId = input.ledgerAccountId ?? (await ledgerForNewBankAccount(tx, ctx, input.name, provider));
   const account = (await tx.select().from(ledgerAccounts).where(and(eq(ledgerAccounts.administrationId, ctx.administrationId), eq(ledgerAccounts.id, ledgerAccountId))))[0];
   if (!account) throw notFound('Grootboekrekening');
   if (account.type !== 'asset' || account.systemRole) throw new ServiceError('validation', 'Kies een activarekening zonder systeemrol voor de bankrekening.');
@@ -514,7 +531,7 @@ async function insertBankAccount(tx: Tx, ctx: Ctx, input: { iban: string; name: 
   if (await hasOwnLines(tx, ctx, ledgerAccountId)) throw new ServiceError('validation', 'Op deze grootboekrekening staan al boekingen. Kies een ongebruikte rekening voor de bankrekening.');
   const [row] = await tx
     .insert(bankAccounts)
-    .values({ administrationId: ctx.administrationId, iban, name: input.name, ledgerAccountId, importStartDate: input.importStartDate ?? null })
+    .values({ administrationId: ctx.administrationId, iban, provider, name: input.name, ledgerAccountId, importStartDate: input.importStartDate ?? null })
     .returning();
   return row!;
 }
@@ -550,6 +567,10 @@ export async function updateBankAccount(ctx: Ctx, input: z.input<typeof updateBa
       ? await tx.update(bankAccounts).set(data).where(and(eq(bankAccounts.administrationId, ctx.administrationId), eq(bankAccounts.id, id))).returning({ id: bankAccounts.id })
       : await tx.select({ id: bankAccounts.id }).from(bankAccounts).where(and(eq(bankAccounts.administrationId, ctx.administrationId), eq(bankAccounts.id, id)));
     if (!row) throw notFound('Bankrekening');
+    // Another start date can bring back transactions from before the last time.
+    if (rest.importStartDate !== undefined) {
+      await tx.update(paymentConnections).set({ fetchFrom: null, updatedAt: new Date() }).where(and(eq(paymentConnections.administrationId, ctx.administrationId), eq(paymentConnections.bankAccountId, id)));
+    }
     return { result: null, entityId: id, summary: { ...rest, archived } };
   });
   const found = (await listBankAccounts(ctx, { includeArchived: true })).items.find((x) => x.id === id);
@@ -600,6 +621,7 @@ async function storeBankFile(ctx: Ctx, data: Omit<z.output<typeof importBankFile
     if (data.bankAccountId) {
       [account] = await tx.select().from(bankAccounts).where(and(eq(bankAccounts.administrationId, ctx.administrationId), eq(bankAccounts.id, data.bankAccountId))).for('update');
       if (!account) throw notFound('Bankrekening');
+      if (account.provider) throw new ServiceError('validation', 'Dit is een rekening bij een betaalprovider. Haal de transacties op bij de provider in plaats van een bankbestand te importeren.');
       if (account.iban !== statement.accountIban) throw new ServiceError('validation', `Dit bestand hoort bij rekening ${statement.accountIban}, niet bij ${account.iban}.`);
     } else {
       [account] = await tx.select().from(bankAccounts).where(and(eq(bankAccounts.administrationId, ctx.administrationId), eq(bankAccounts.iban, statement.accountIban))).for('update');
@@ -875,7 +897,7 @@ export const bookBankTransactionInput = z.object({ id: uuid, booking: bankBookin
 
 const BLOCKED_ROLES = new Set(['debtors', 'creditors', 'vat_payable', 'vat_receivable']);
 
-const takePeriodGuard = (tx: Tx, ctx: Ctx) => tx.execute(sql`select pg_advisory_xact_lock_shared(app.period_guard_key(${ctx.administrationId}::uuid))`);
+export const takePeriodGuard = (tx: Tx, ctx: Ctx) => tx.execute(sql`select pg_advisory_xact_lock_shared(app.period_guard_key(${ctx.administrationId}::uuid))`);
 
 async function bookInTx(tx: Tx, ctx: Ctx, id: string, booking: z.output<typeof bankBookingInput>) {
   // Period guard before any row lock, as everywhere else (journal-store), so booking and closing cannot deadlock.
@@ -1330,7 +1352,7 @@ export async function deleteBookingRule(ctx: Ctx, input: { id: string }): Promis
 }
 
 /** The last day of the last fully closed year or imported period (null: none). */
-async function lockedThroughDate(tx: Tx, ctx: Ctx): Promise<string | null> {
+export async function lockedThroughDate(tx: Tx, ctx: Ctx): Promise<string | null> {
   const r = await tx.execute<{ d: string | null }>(sql`
     select greatest((select max(end_date) from period_locks where administration_id = ${ctx.administrationId} and kind = 'full' and released_at is null),
                     (select max(period_end) from ledger_imports where administration_id = ${ctx.administrationId}))::text as d`);

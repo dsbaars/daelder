@@ -50,6 +50,8 @@ export const APP_PRIVILEGES: Record<string, Privilege[]> = {
   // Phase 14: the division of the result is fixed with its year closing
   partners: NO_DELETE,
   profit_distributions: APPEND_ONLY,
+  // Phase 16: disconnecting clears the key; the row stays with its account
+  payment_connections: NO_DELETE,
 };
 
 /** Tables that may never get UPDATE or DELETE for the app role, whatever the spec above says. */

@@ -8,6 +8,8 @@ const schema = z.object({
   /** Where the server reaches itself, when that differs from APP_URL (Docker port mapping). */
   INTERNAL_APP_URL: z.url().optional(),
   BETTER_AUTH_SECRET: z.string().min(32),
+  /** Encrypts the keys of payment providers in the database (src/lib/secrets.ts). Without it they cannot be connected. */
+  SECRETS_KEY: z.string().optional(),
   STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
   STORAGE_DIR: z.string().default('./storage'),
   S3_ENDPOINT: z.url().optional(),

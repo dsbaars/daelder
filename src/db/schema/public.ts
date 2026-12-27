@@ -685,7 +685,10 @@ export const bankAccounts = pgTable(
   {
     id: id(),
     administrationId: administrationId(),
-    iban: text('iban').notNull(),
+    /** NULL for an account at a payment provider. */
+    iban: text('iban'),
+    /** The payment provider the account is at; NULL is a bank. */
+    provider: text('provider'),
     name: text('name').notNull(),
     ledgerAccountId: uuid('ledger_account_id').notNull(),
     importStartDate: date('import_start_date'),
@@ -697,6 +700,30 @@ export const bankAccounts = pgTable(
     unique('bank_accounts_iban_key').on(t.administrationId, t.iban),
     unique('bank_accounts_ledger_account_key').on(t.administrationId, t.ledgerAccountId),
     foreignKey({ name: 'bank_accounts_ledger_account_fk', columns: [t.administrationId, t.ledgerAccountId], foreignColumns: [ledgerAccounts.administrationId, ledgerAccounts.id] }),
+  ],
+);
+
+/** How the transactions of an account at a payment provider are fetched. The key is encrypted (src/lib/secrets.ts). */
+export const paymentConnections = pgTable(
+  'payment_connections',
+  {
+    id: id(),
+    administrationId: administrationId(),
+    bankAccountId: uuid('bank_account_id').notNull(),
+    externalAccount: text('external_account').notNull(),
+    serverUrl: text('server_url').notNull(),
+    /** NULL is disconnected. */
+    secretCiphertext: text('secret_ciphertext'),
+    fetchFrom: timestamp('fetch_from', { withTimezone: true }),
+    lastFetchedAt: timestamp('last_fetched_at', { withTimezone: true }),
+    createdAt: createdAt(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    unique('payment_connections_administration_id_id_key').on(t.administrationId, t.id),
+    unique('payment_connections_bank_account_key').on(t.administrationId, t.bankAccountId),
+    unique('payment_connections_external_account_key').on(t.administrationId, t.externalAccount),
+    foreignKey({ name: 'payment_connections_bank_account_fk', columns: [t.administrationId, t.bankAccountId], foreignColumns: [bankAccounts.administrationId, bankAccounts.id] }),
   ],
 );
 

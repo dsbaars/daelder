@@ -1,6 +1,7 @@
 'use server';
 
 import { revalidatePath } from 'next/cache';
+import { MoneyError, parseEuro } from '@/core/money';
 import { type ActionResult, runAction } from '@/lib/action';
 import { requireActionCtx } from '@/lib/session';
 import {
@@ -22,6 +23,7 @@ import {
   updateBookingRule,
 } from '@/services/bank';
 import { ServiceError } from '@/services/context';
+import { type FetchResult, addProviderTransaction, createPaymentConnection, disconnectPaymentConnection, fetchProviderTransactions, updatePaymentConnection } from '@/services/payment-connections';
 
 export interface ImportOutcome {
   filename: string;
@@ -150,5 +152,82 @@ export async function removeRule(id: string): Promise<ActionResult<void>> {
     await deleteBookingRule(ctx, { id });
   });
   if (r.ok) revalidatePath('/bank/regels');
+  return r;
+}
+
+// ===== Payment provider =====
+// What carries an API key comes in as FormData: in development Next logs the arguments of a server action, and of
+// FormData it shows no contents.
+
+const field = (data: FormData, name: string): string => {
+  const v = data.get(name);
+  return typeof v === 'string' ? v.trim() : '';
+};
+
+export async function connectProvider(data: FormData): Promise<ActionResult<{ warnings: { code: string; message: string }[] }>> {
+  const ctx = await requireActionCtx();
+  const r = await runAction(async () => {
+    const { warnings } = await createPaymentConnection(ctx, {
+      name: field(data, 'name') || undefined,
+      serverUrl: field(data, 'serverUrl'),
+      storeId: field(data, 'storeId'),
+      apiKey: field(data, 'apiKey'),
+      importStartDate: field(data, 'importStartDate') || undefined,
+    });
+    return { warnings };
+  });
+  if (r.ok) revalidatePath('/bank');
+  return r;
+}
+
+export async function updateProviderKey(data: FormData): Promise<ActionResult<{ warnings: { code: string; message: string }[] }>> {
+  const ctx = await requireActionCtx();
+  const r = await runAction(async () => {
+    const { warnings } = await updatePaymentConnection(ctx, { bankAccountId: field(data, 'bankAccountId'), serverUrl: field(data, 'serverUrl') || undefined, apiKey: field(data, 'apiKey') });
+    return { warnings };
+  });
+  if (r.ok) revalidatePath('/bank');
+  return r;
+}
+
+export async function disconnectProvider(bankAccountId: string): Promise<ActionResult<void>> {
+  const ctx = await requireActionCtx();
+  const r = await runAction(async () => {
+    await disconnectPaymentConnection(ctx, { bankAccountId });
+  });
+  if (r.ok) revalidatePath('/bank');
+  return r;
+}
+
+export async function fetchProvider(bankAccountId: string): Promise<ActionResult<FetchResult>> {
+  const ctx = await requireActionCtx();
+  const r = await runAction(() => fetchProviderTransactions(ctx, { bankAccountId }));
+  if (r.ok) {
+    revalidatePath('/bank');
+    revalidatePath('/bank/verwerken');
+  }
+  return r;
+}
+
+/** A transaction by hand. The amount is typed without a sign and becomes integer cents here; "Af" makes it negative. */
+export async function addTransaction(data: FormData): Promise<ActionResult<void>> {
+  const ctx = await requireActionCtx();
+  const r = await runAction(async () => {
+    const direction = field(data, 'direction');
+    if (direction !== 'in' && direction !== 'out') throw new ServiceError('validation', 'Kies Af of Bij.');
+    let cents: number;
+    try {
+      cents = parseEuro(field(data, 'amount'));
+    } catch (e) {
+      if (e instanceof MoneyError) throw new ServiceError('validation', 'Vul een geldig bedrag in, bijvoorbeeld 1.234,56.');
+      throw e;
+    }
+    if (cents <= 0) throw new ServiceError('validation', 'Vul een bedrag boven 0 in; met Af of Bij kies je de richting.');
+    await addProviderTransaction(ctx, { bankAccountId: field(data, 'bankAccountId'), date: field(data, 'date'), amountCents: direction === 'out' ? -cents : cents, description: field(data, 'description') });
+  });
+  if (r.ok) {
+    revalidatePath('/bank');
+    revalidatePath('/bank/verwerken');
+  }
   return r;
 }

@@ -33,6 +33,8 @@ Daelder was called Frugalbird until version 0.1.0. Already installed it? [Your i
 - **Purchases**: upload a PDF or photo; a language model proposes supplier, date, amounts and VAT. You confirm.
 - **Bank**: import CAMT.053 and ING CSV files. Importing the same file twice adds nothing. Matching suggestions and
   booking rules, always confirmed by you.
+- **Payments in BTCPay Server**: connect your own server and fetch its payments into an account of their own, in euros at
+  the rate of each payment. You book them like bank transactions. Optional, and Daelder only reads there.
 - **Reports**: VAT return per box (*rubriek*) with drill-down, profit and loss, balance sheet, trial balance, open items.
 - **Closing**: VAT quarters and financial years are locked in the database, not only in the interface. In a *vof* or
   *maatschap* the result goes to the capital of each partner, in the proposed or your own division. For a *bv*, a draft that
@@ -184,6 +186,8 @@ from, and the database itself refuses changes to final documents, closed periods
   Daelder itself; `NEXT_TELEMETRY_DISABLED=1` is set in the Docker image.
 - **Receipts leave your computer when you set an API key.** With `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`, each uploaded
   purchase document is sent to that provider for extraction. Without a key you fill in the fields yourself.
+- If you connect a BTCPay Server, Daelder contacts that server when you connect it or fetch payments, and sends it
+  only the store ID and the API key.
 - An MCP client you connect can read your books and passes what it reads to its model provider.
 - Backups are not encrypted.
 

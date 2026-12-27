@@ -7,6 +7,7 @@ import { listBankAccounts } from '@/services/bank';
 import { AccountCard } from './account-card';
 import { ArchivedAccounts } from './archived-accounts';
 import { ConfirmAll } from './confirm-all';
+import { ConnectProvider } from './connect-provider';
 import { ImportArea } from './import-area';
 
 export const metadata: Metadata = { title: 'Bank' };
@@ -16,17 +17,20 @@ export default async function BankPage() {
   const { items: all } = await listBankAccounts(ctx, { includeArchived: true });
   const items = all.filter((a) => !a.archived);
   const unprocessed = items.reduce((n, a) => n + a.unprocessedCount, 0);
-  const [canImport, canAddAccount, canBook, canConfirm] = await Promise.all([
+  const hasProvider = items.some((a) => a.provider);
+  const sources = hasProvider ? 'Importeer je bankafschriften (CAMT.053 of ING-csv) of haal betalingen op bij BTCPay Server' : 'Importeer je bankafschriften (CAMT.053 of ING-csv)';
+  const [canImport, canAddAccount, canBook, canConfirm, canConnect] = await Promise.all([
     sessionCan('bank_file.import'),
     sessionCan('bank_account.create'),
     sessionCan('bank_transaction.book'),
     sessionCan('bank_transaction.confirm_proposals'),
+    sessionCan('payment_connection.create'),
   ]);
   return (
     <div className="flex max-w-4xl flex-col">
       <PageHeader
         title="Bank"
-        description={canBook ? 'Importeer je bankafschriften (CAMT.053 of ING-csv) en boek de transacties.' : canImport ? 'Importeer je bankafschriften (CAMT.053 of ING-csv).' : 'Bankrekeningen en transacties.'}
+        description={canBook ? `${sources} en boek de transacties.` : canImport ? `${sources}.` : 'Bankrekeningen en transacties.'}
         actions={
           <>
             <Button variant="link" className="h-10 px-0 mr-3" nativeButton={false} render={<Link href="/bank/regels" />}>Boekingsregels</Button>
@@ -35,12 +39,13 @@ export default async function BankPage() {
         }
       />
       {canImport && <ImportArea />}
+      {canConnect && <ConnectProvider />}
       <section className="mt-5 flex flex-col gap-3" aria-labelledby="accounts-heading">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-2 border-b border-rule pb-2">
           <h2 id="accounts-heading" className="text-lg leading-10">Bankrekeningen</h2>
           {unprocessed > 0 && canConfirm && <ConfirmAll />}
         </div>
-        {items.length === 0 && <p className="text-sm text-muted-foreground" data-testid="no-accounts">Nog geen bankrekeningen.{canAddAccount ? ' Een rekening wordt aangemaakt bij de eerste import.' : canImport ? ' Een rekening wordt aangemaakt bij de eerste import door iemand met de rol Volledig of de eigenaar.' : ''}</p>}
+        {items.length === 0 && <p className="text-sm text-muted-foreground" data-testid="no-accounts">Nog geen bankrekeningen.{canConnect ? ' Een rekening wordt aangemaakt bij de eerste import van een bankbestand, of als je BTCPay Server koppelt.' : canAddAccount ? ' Een rekening wordt aangemaakt bij de eerste import.' : canImport ? ' Een rekening wordt aangemaakt bij de eerste import door iemand met de rol Volledig of de eigenaar.' : ''}</p>}
         <div className="flex flex-col divide-y" data-testid="bank-accounts">
           {items.map((a) => (
             <AccountCard key={a.id} account={a} />

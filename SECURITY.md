@@ -14,6 +14,7 @@ fixes.
 - Bypassing row-level security, or changing final documents and closed periods as the application role
 - Problems in signing in, registration links, OAuth or MCP tokens
 - Files that harm the import parsers, the document upload or the PDF rendering
+- Reading the stored API key of a payment provider, or using the address of its server to reach something on the internal network
 
 ## What to know when you run it
 
@@ -23,7 +24,9 @@ fixes.
   [docs/deploy.md](docs/deploy.md#wat-je-zelf-moet-doen).
 - The passwords in `docker-compose.yml` and `.env.example` are public and for development only.
   `daelder init` and `scripts/init-prod-env.sh` generate random ones for real use.
-- Backups and stored documents are not encrypted by Daelder. Protect the disk they are on.
+- Backups and stored documents are not encrypted by Daelder. Protect the disk they are on. The one exception is the API key of a
+  payment provider, which is encrypted with `SECRETS_KEY` from `.env`. Whoever has both the database and `.env` can read it, so
+  give that key only the right to view.
 
 ## What was reviewed
 

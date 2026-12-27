@@ -9,6 +9,8 @@ import { type Ctx, NOT_SET_UP, RECENT_SIGN_IN_NEEDED, type ResolvedCtx, ServiceE
 import { type Action, can, refusal } from './permissions';
 
 const TRIGGER_MESSAGES: [RegExp, string][] = [
+  // Phase 16 (0023_payment_providers.sql); before the generic patterns below.
+  [/provider of a bank account cannot change|store of a payment connection cannot change/, 'De betaalprovider en de store van een rekening liggen vast. Koppel een andere store als nieuwe rekening.'],
   // Phase 15 (0021_foundation_or_association.sql); before the generic patterns below.
   [/foundation or association has no private booking/, 'Een stichting of vereniging heeft geen privé.'],
   [/account for advances needs a person/, 'Geef op wie dit heeft voorgeschoten.'],

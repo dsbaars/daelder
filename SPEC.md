@@ -67,6 +67,9 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
    heeft geen prive: wat een bestuurslid of vrijwilliger voorschiet is een schuld aan die persoon,
    en terugbetalen via de bank haalt die schuld eraf. Boekingsregels:
    "tegenpartij bevat X > boek op rekening Y met btw-code Z".
+   Een rekening bij een betaalprovider (nu BTCPay Server) is een bankrekening zonder IBAN. De app haalt de
+   betalingen op via de API van de provider, in euro's tegen de koers van die betaling, en ze worden daarna geboekt
+   zoals elke banktransactie. Wat de provider niet meldt, zoals verkochte bitcoin, voegt de gebruiker zelf toe.
 8. Rapporten per periode: btw-overzicht per rubriek met drill-down naar de
    onderliggende boekingen, winst-en-verliesrekening, balans, openstaande posten,
    grootboekkaart per rekening. Bij een vof of maatschap ook het kapitaal per vennoot: begin,
@@ -90,7 +93,7 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
     btw-overzicht, rapporten, open posten, grootboekrekeningen. Schrijven:
     factuurconcept, contact, bon uploaden, bankbestand importeren, transactie boeken,
     boekingsregel. Niet via MCP: factuur definitief maken, periode afsluiten
-    of heropenen, verwijderen, instellingen, mensen en rollen beheren. Elke mutatie komt in een audit log met bron (ui/mcp);
+    of heropenen, verwijderen, instellingen (ook een betaalprovider koppelen), mensen en rollen beheren. Elke mutatie komt in een audit log met bron (ui/mcp);
     write-tools accepteren een idempotency key.
 13. Toegang voor anderen: de eigenaar nodigt per administratie iemand uit met een link (7 dagen
     geldig, een keer te gebruiken, in te trekken; de app verstuurt geen e-mail), wijzigt de rol en
@@ -102,7 +105,8 @@ zijn zonder dat de gebruiker journaalposten hoeft te begrijpen.
 ## Buiten scope v1
 PSD2-bankkoppeling, btw-aangifte indienen via Digipoort, Peppol/UBL, offertes,
 periodieke facturen, herinneringen, urenregistratie, activa/afschrijvingen,
-ICP-opgave, publieke aanmelding, abonnementen en billing, online betalen.
+ICP-opgave, publieke aanmelding, abonnementen en billing. Online betalen: een betaallink op de factuur,
+automatisch ophalen, terugbetalen via de app, incasso, bitcoin verkopen en de winst of het verlies daarop berekenen.
 Voor de bv: salarisadministratie, aangiften vennootschapsbelasting, dividendbelasting en
 loonheffingen, de jaarrekening opstellen en deponeren, consolidatie, een fiscale eenheid en
 een boekjaar dat geen kalenderjaar is.

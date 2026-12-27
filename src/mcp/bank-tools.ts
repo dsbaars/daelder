@@ -20,12 +20,14 @@ import {
   updateBookingRule,
 } from '@/services/bank';
 import { type Ctx, ServiceError } from '@/services/context';
+import { addProviderTransaction, fetchProviderTransactions, fetchResultSchema } from '@/services/payment-connections';
 import { page, readOnly, run } from './server';
 
 /**
  * Phase 5 tools (PLAN.md 8): bank accounts, importing statements, processing transactions and
  * booking rules. Suggestions and rule proposals are proposals; only book_bank_transaction and
- * confirm_booking_proposals book. Deleting a rule and bank account settings are UI only.
+ * confirm_booking_proposals book. Deleting a rule, bank account settings and connecting a payment provider
+ * are UI only.
  */
 
 const write = { readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -87,7 +89,7 @@ export function registerBankTools(server: McpServer, ctx: Ctx, profile: LegalFor
     'list_bank_accounts',
     {
       title: 'Bankrekeningen',
-      description: 'De bankrekeningen met IBAN, grootboekrekening, aantal transacties en aantal onverwerkte transacties.',
+      description: 'De bankrekeningen met IBAN, grootboekrekening, aantal transacties en aantal onverwerkte transacties. Ook rekeningen bij een betaalprovider: die hebben geen IBAN, maar provider en connection.',
       inputSchema: z.object({}).strict(),
       outputSchema: z.object({ items: z.array(bankAccountSchema) }),
       annotations: readOnly,
@@ -164,6 +166,48 @@ export function registerBankTools(server: McpServer, ctx: Ctx, profile: LegalFor
         requireWrite(ctx);
         if (!/^[A-Za-z0-9+/]+={0,2}$/.test(a.content_base64)) throw new ServiceError('validation', 'content_base64 is geen geldige base64.');
         return importBankFile(ctx, { filename: a.filename, bytes: new Uint8Array(Buffer.from(a.content_base64, 'base64')), bankAccountId: a.bank_account_id, idempotencyKey: a.idempotency_key });
+      }),
+  );
+
+  server.registerTool(
+    'fetch_provider_transactions',
+    {
+      title: 'Transacties ophalen bij betaalprovider',
+      description:
+        'Haalt nieuwe betalingen op voor een rekening bij een betaalprovider (provider in list_bank_accounts). Dubbel ophalen kan geen kwaad. Gebruik elke keer een nieuwe idempotency_key; met dezelfde komt het vorige antwoord terug, zonder op te halen. Meldingen over facturen die niet konden binnenkomen, komen een keer: geef ze door aan de gebruiker. De transacties komen als onverwerkt binnen; boeken gebeurt met book_bank_transaction. Koppelen van een provider kan alleen in de app.',
+      inputSchema: z.object({ bank_account_id: uuid, idempotency_key: idempotencyKey }).strict(),
+      outputSchema: fetchResultSchema,
+      annotations: { ...write, openWorldHint: true },
+    },
+    (a) =>
+      run(() => {
+        requireWrite(ctx);
+        return fetchProviderTransactions(ctx, { bankAccountId: a.bank_account_id, idempotencyKey: a.idempotency_key });
+      }),
+  );
+
+  server.registerTool(
+    'add_provider_transaction',
+    {
+      title: 'Transactie toevoegen bij betaalprovider',
+      description:
+        'Voegt een transactie toe die de provider niet meldt, zoals bitcoin die is verkocht of uitgegeven. Alleen voor een rekening bij een betaalprovider. De transactie is daarna onverwerkt en is niet te wijzigen of te verwijderen; herstel een vergissing met het omgekeerde bedrag.',
+      inputSchema: z
+        .object({
+          bank_account_id: uuid,
+          date: z.iso.date(),
+          amount_cents: z.number().int().describe('In eurocent; negatief is eraf. Bij bitcoin die weggaat: de waarde waarvoor die in de boeken staat.'),
+          description: z.string().min(1).max(500),
+          idempotency_key: idempotencyKey,
+        })
+        .strict(),
+      outputSchema: bankTransactionSchema,
+      annotations: write,
+    },
+    (a) =>
+      run(() => {
+        requireWrite(ctx);
+        return addProviderTransaction(ctx, { bankAccountId: a.bank_account_id, date: a.date, amountCents: a.amount_cents, description: a.description, idempotencyKey: a.idempotency_key });
       }),
   );
 

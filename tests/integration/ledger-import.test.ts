@@ -372,7 +372,7 @@ describe('XAF import of the anonymised Moneybird auditfile (4.0)', () => {
   it('an imported open purchase invoice is paid by a later bank transaction', async () => {
     const [camera] = (await asOwner<{ id: string }>('select id from purchase_documents where administration_id = $1 and is_imported and total_cents = 154045', [T.administrationId])).rows;
     const ing = (await listBankAccounts(T.ctx)).items.find((a) => a.iban === 'NL69TEST0000000001')!;
-    const csv = ingCsv(ing.iban, [{ date: '2026-01-12', amountCents: -154045, name: 'Relatie 11', iban: 'NL02XBNK0000000011', description: 'Camera' }]);
+    const csv = ingCsv(ing.iban!, [{ date: '2026-01-12', amountCents: -154045, name: 'Relatie 11', iban: 'NL02XBNK0000000011', description: 'Camera' }]);
     const imp = await importBankFile(T.ctx, { filename: 'ing-2026.csv', bytes: csv });
     expect(imp.insertedCount).toBe(1);
     // The bank file of an imported IBAN lands on the bank account the import made, on its imported balance (B54).

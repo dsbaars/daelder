@@ -23,6 +23,8 @@ export const LIMITS = {
   uploadAddress: { max: 600, windowMs: 10 * 60_000 },
   /** Uploaded files of any kind, per user. */
   uploadUser: { max: 300, windowMs: 10 * 60_000 },
+  /** Connecting to and fetching from a payment provider, per user. */
+  providerUser: { max: 60, windowMs: 10 * 60_000 },
   /** Exports, per user: each one is kept, and one with all documents is large. */
   exportUser: { max: 30, windowMs: 60 * 60_000 },
   /** Large requests to a page (server actions), per address: each one costs a session lookup. */

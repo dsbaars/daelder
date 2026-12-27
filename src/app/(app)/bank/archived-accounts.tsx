@@ -22,7 +22,7 @@ export function ArchivedAccounts({ accounts }: { accounts: BankAccount[] }) {
         {accounts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 py-1" data-testid="archived-account">
             <span>{a.name}</span>
-            <span className="text-muted-foreground tabular-nums">{a.iban}</span>
+            {a.iban && <span className="text-muted-foreground tabular-nums">{a.iban}</span>}
             <span className="text-muted-foreground">{a.transactionCount} transacties, {a.unprocessedCount} onverwerkt</span>
             {canRestore && <Button
               type="button"
